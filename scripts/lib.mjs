@@ -41,7 +41,8 @@ export function db() {
 }
 export function supaError(res, what) {
   const e = res.error || {};
-  const hint = res.status === 401 || res.status === 403 ? ' → the SUPABASE_SERVICE_KEY secret is probably wrong or has extra spaces; paste the Secret key (sb_secret_…) again.'
+  const hint = e.code === '42501' ? ' → the database tables are missing access grants: re-run supabase/schema.sql in the Supabase SQL Editor (it includes the GRANT statements).'
+    : res.status === 401 || res.status === 403 ? ' → the SUPABASE_SERVICE_KEY secret is probably wrong or has extra spaces; paste the Secret key (sb_secret_…) again.'
     : res.status === 404 || e.code === 'PGRST205' || e.code === '42P01' ? ' → the tables are missing: run supabase/schema.sql in the Supabase SQL Editor (or SUPABASE_URL points at the wrong project).'
     : '';
   return new Error(`Supabase error while ${what}: HTTP ${res.status ?? '?'} ${res.statusText || ''} ${e.code || ''} ${e.message || '(no message)'} ${e.details || ''} ${e.hint || ''}${hint}`.replace(/\s+/g, ' '));

@@ -110,6 +110,17 @@ begin
   end loop;
 end $$;
 
+-- ---------- table access for the API roles ----------
+-- Newer Supabase projects don't grant these automatically for tables made in SQL.
+-- Signed-in users (the website) and the service role (the daily job) get access; anonymous visitors get none.
+grant usage on schema public to authenticated, service_role;
+grant select, insert, update, delete on all tables in schema public to authenticated, service_role;
+grant usage, select on all sequences in schema public to authenticated, service_role;
+grant execute on function card_history(int), history_counts() to authenticated, service_role;
+revoke all on all tables in schema public from anon;
+revoke execute on function card_history(int), history_counts() from anon, public;
+alter default privileges in schema public grant select, insert, update, delete on tables to authenticated, service_role;
+
 -- ---------- starting data (copied from the Claude tracker) ----------
 insert into settings (id, default_drop_pct, move_pct) values (1, 15, 5)
   on conflict (id) do nothing;
