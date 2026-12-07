@@ -13,11 +13,48 @@ export const MAINLINE = /^(OP\d{2}(-EB\d{2})?|EB\d{2})$/;
 
 export const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-export function db() {
-  const url = process.env.SUPABASE_URL, key = process.env.SUPABASE_SERVICE_KEY;
-  if (!url || !key) throw new Error('SUPABASE_URL and SUPABASE_SERVICE_KEY must be set (GitHub repo secrets).');
-  return createClient(url, key, { auth: { persistSession: false } });
+// Accepts the project URL in any of the shapes people paste: https://REF.supabase.co, with a trailing
+// slash or /rest/v1, or even the dashboard link https://supabase.com/dashboard/project/REF/...
+export function cleanUrl(raw) {
+  let u = String(raw || '').trim().replace(/^["']|["']$/g, '');
+  const dash = /supabase\.com\/dashboard\/project\/([a-z0-9]+)/i.exec(u);
+  if (dash) return `https://${dash[1]}.supabase.co`;
+  if (/^[a-z0-9]{20}$/i.test(u)) return `https://${u}.supabase.co`;
+  return u.replace(/\/+(rest\/v1\/?)?$/i, '').replace(/\/+$/, '');
 }
+export function keyKind(raw) {
+  const k = String(raw || '').trim();
+  if (k.startsWith('sb_secret_')) return 'secret';
+  if (k.startsWith('sb_publishable_')) return 'publishable';
+  if (k.split('.').length === 3) { try { return 'jwt:' + JSON.parse(Buffer.from(k.split('.')[1], 'base64url')).role; } catch { return 'jwt:?'; } }
+  return 'unknown';
+}
+export function db() {
+  const url = cleanUrl(process.env.SUPABASE_URL), key = String(process.env.SUPABASE_SERVICE_KEY || '').trim().replace(/^["']|["']$/g, '');
+  if (!url || !key) throw new Error('SUPABASE_URL and SUPABASE_SERVICE_KEY must be set (GitHub repo secrets).');
+  const kind = keyKind(key);
+  console.log(`Supabase: ${url.replace(/^https:\/\/([a-z0-9]{4})[a-z0-9]*/i, 'https://$1…')} · key type ${kind}`);
+  if (kind === 'publishable' || kind === 'jwt:anon')
+    throw new Error('SUPABASE_SERVICE_KEY holds the PUBLIC key. Replace it with the secret one: Supabase → Project Settings → API Keys → Secret key (sb_secret_…), or the "service_role" key on the Legacy API Keys tab.');
+  if (kind === 'unknown') throw new Error('SUPABASE_SERVICE_KEY doesn\'t look like a Supabase key. It should start with sb_secret_ (or be the long "service_role" key starting with eyJ).');
+  return createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
+}
+export function supaError(res, what) {
+  const e = res.error || {};
+  const hint = res.status === 401 || res.status === 403 ? ' → the SUPABASE_SERVICE_KEY secret is probably wrong or has extra spaces; paste the Secret key (sb_secret_…) again.'
+    : res.status === 404 || e.code === 'PGRST205' || e.code === '42P01' ? ' → the tables are missing: run supabase/schema.sql in the Supabase SQL Editor (or SUPABASE_URL points at the wrong project).'
+    : '';
+  return new Error(`Supabase error while ${what}: HTTP ${res.status ?? '?'} ${res.statusText || ''} ${e.code || ''} ${e.message || '(no message)'} ${e.details || ''} ${e.hint || ''}${hint}`.replace(/\s+/g, ' '));
+}
+// Fail fast, before the slow TCGCSV download, with a readable reason.
+export async function preflight(sb) {
+  const r = await sb.from('settings').select('id').limit(1);
+  if (r.error) throw supaErr(r, 'checking the connection');
+  const w = await sb.from('settings').upsert({ id: 1 }, { onConflict: 'id', ignoreDuplicates: true });
+  if (w.error) throw supaErr(w, 'test write');
+  console.log('Supabase connection OK');
+}
+const supaErr = supaError;
 
 export async function getJSON(url, tries = 3) {
   for (let i = 1; ; i++) {

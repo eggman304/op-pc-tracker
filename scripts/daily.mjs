@@ -3,7 +3,7 @@
 // Runs on GitHub Actions (see .github/workflows/daily.yml).
 import {
   TCG, MAINLINE, db, getJSON, ext, splitName, setLabel, setOrder, pickPrices,
-  writeSnapshot, readSnapshot, snapshotDates, marketRow, fillHistory, fetchAll, round,
+  writeSnapshot, readSnapshot, snapshotDates, marketRow, fillHistory, fetchAll, round, preflight, supaError,
 } from './lib.mjs';
 
 const sb = db();
@@ -25,6 +25,7 @@ async function dataDate() {
 }
 
 async function main() {
+  await preflight(sb);
   const d = await dataDate();
   console.log('Data date', d);
 
@@ -56,8 +57,8 @@ async function main() {
   if (DRY) return console.log('DRY_RUN: stopping before writes');
 
   for (let i = 0; i < catalog.length; i += 500) {
-    const { error } = await sb.from('catalog').upsert(catalog.slice(i, i + 500));
-    if (error) throw error;
+    const res = await sb.from('catalog').upsert(catalog.slice(i, i + 500));
+    if (res.error) throw supaError(res, 'saving the card catalog');
   }
   writeSnapshot(d, snap);
 
@@ -226,4 +227,4 @@ function marketSummary(rows, today) {
 
 const ascii = s => s.normalize('NFKD').replace(/[^\x20-\x7E]/g, '');
 
-main().catch(e => { console.error(e); process.exit(1); });
+main().catch(e => { console.error(e?.message || e); if (e && !(e instanceof Error)) console.error(JSON.stringify(e)); process.exit(1); });

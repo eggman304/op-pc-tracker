@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { CATEGORY, UA, db, pickPrices, writeSnapshot, snapshotDates, rebuildMarket, fillHistory, fetchAll, sleep } from './lib.mjs';
+import { CATEGORY, UA, db, pickPrices, writeSnapshot, snapshotDates, rebuildMarket, fillHistory, fetchAll, sleep, preflight } from './lib.mjs';
 
 const START = process.env.START || '2024-02-08';
 const DAILY_DAYS = +(process.env.DAILY_DAYS || 200);
@@ -29,6 +29,7 @@ function plan() {
 }
 
 async function main() {
+  await preflight(sb);
   const singles = new Set((await fetchAll(() => sb.from('catalog').select('product_id'))).map(r => r.product_id));
   if (!singles.size) throw new Error('Catalog is empty: run the daily job once before the backfill.');
   const have = new Set(snapshotDates());
@@ -66,4 +67,4 @@ async function main() {
   console.log('History rows:', await fillHistory(sb, { onlyMissing: false }));
 }
 
-main().catch(e => { console.error(e); process.exit(1); });
+main().catch(e => { console.error(e?.message || e); if (e && !(e instanceof Error)) console.error(JSON.stringify(e)); process.exit(1); });
