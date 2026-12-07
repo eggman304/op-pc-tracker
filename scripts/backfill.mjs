@@ -40,10 +40,19 @@ async function main() {
   for (const d of todo) {
     if ((Date.now() - t0) / 60000 > BUDGET_MIN) { console.log('Time budget reached; re-run the workflow to continue.'); break; }
     const file = path.join(tmp, `${d}.7z`);
-    const r = await fetch(`https://tcgcsv.com/archive/tcgplayer/prices-${d}.ppmd.7z`, { headers: { 'User-Agent': UA } });
-    if (!r.ok) { console.log(d, 'no archive', r.status); missing++; await sleep(500); continue; }
-    fs.writeFileSync(file, Buffer.from(await r.arrayBuffer()));
+    let ok = false;
+    for (let tryN = 1; tryN <= 3 && !ok; tryN++) {
+      try {
+        const r = await fetch(`https://tcgcsv.com/archive/tcgplayer/prices-${d}.ppmd.7z`, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(180000) });
+        if (r.status === 404) { console.log(d, 'no archive (404)'); break; }
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        fs.writeFileSync(file, Buffer.from(await r.arrayBuffer()));
+        ok = true;
+      } catch (e) { console.log(d, `download failed (try ${tryN}):`, e.message); await sleep(3000 * tryN); }
+    }
+    if (!ok) { missing++; continue; }
     const out = path.join(tmp, d);
+    try {
     try {
       execFileSync('7z', ['x', '-y', `-o${out}`, file, `*/${CATEGORY}/*`, '-r'], { stdio: 'ignore' });
     } catch (e) { console.log(d, 'extract failed', e.message); fs.rmSync(file, { force: true }); continue; }
@@ -59,6 +68,7 @@ async function main() {
     if (fs.existsSync(out)) walk(out);
     if (Object.keys(snap).length) { writeSnapshot(d, snap); done++; console.log(d, Object.keys(snap).length, 'singles'); }
     else console.log(d, 'no One Piece prices in archive');
+    } catch (e) { console.log(d, 'skipped:', e.message); }
     fs.rmSync(file, { force: true }); fs.rmSync(out, { recursive: true, force: true });
     await sleep(300);
   }
