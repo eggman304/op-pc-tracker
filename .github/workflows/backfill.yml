@@ -1,0 +1,48 @@
+name: Backfill price history
+
+on:
+  workflow_dispatch:
+    inputs:
+      start:
+        description: 'First date to fetch (archives start 2024-02-08)'
+        default: '2024-02-08'
+      daily_days:
+        description: 'Fetch every day for this many recent days (older dates are weekly)'
+        default: '200'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: tracker-data
+  cancel-in-progress: false
+
+jobs:
+  backfill:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq p7zip-full
+      - name: Fetch archives and rebuild history
+        run: node scripts/backfill.mjs
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          START: ${{ inputs.start }}
+          DAILY_DAYS: ${{ inputs.daily_days }}
+          BUDGET_MIN: '300'
+      - name: Save snapshots
+        if: always()
+        run: |
+          git config user.name "tracker-bot"
+          git config user.email "tracker-bot@users.noreply.github.com"
+          git add data
+          git diff --cached --quiet || git commit -m "Backfill price history"
+          git pull --rebase
+          git push

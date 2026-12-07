@@ -1,0 +1,131 @@
+-- One Piece PC Tracker: database setup.
+-- Paste this whole file into Supabase → SQL Editor → New query, then click Run.
+-- Safe to run more than once.
+
+-- ---------- tables ----------
+create table if not exists binders (
+  id         text primary key,
+  name       text not null,
+  kind       text not null default 'binder' check (kind in ('binder','case','masterset')),
+  sort       int  not null default 0,
+  autofill   jsonb,
+  created_at timestamptz not null default now()
+);
+
+-- Every One Piece single on TCGplayer, refreshed daily by the job.
+create table if not exists catalog (
+  product_id  int primary key,
+  group_id    int,
+  set_code    text,
+  set_name    text,
+  name        text,          -- full TCGplayer name, e.g. "Shanks (Alternate Art)"
+  base_name   text,          -- name without the art tag, e.g. "Shanks"
+  version     text,          -- "Standard", "Alternate Art", "Manga", "SP", ...
+  number      text,
+  rarity      text,
+  presale     boolean default false,
+  updated_at  timestamptz not null default now()
+);
+create index if not exists catalog_number_idx on catalog (number);
+create index if not exists catalog_base_name_idx on catalog (lower(base_name));
+
+create table if not exists cards (
+  id          uuid primary key default gen_random_uuid(),
+  binder_id   text not null references binders(id) on delete restrict,
+  product_id  int,
+  name        text not null,
+  number      text,
+  version     text,
+  rarity      text,
+  set_name    text,
+  owned       boolean not null default false,
+  auto        boolean not null default false,   -- added by masterset autofill
+  buy_below   numeric,
+  drop_pct    numeric,
+  sort        int not null default 0,
+  added_at    timestamptz not null default now()
+);
+create index if not exists cards_binder_idx on cards (binder_id);
+create index if not exists cards_product_idx on cards (product_id);
+
+-- Daily price history for the cards you track.
+create table if not exists prices (
+  product_id int  not null,
+  d          date not null,
+  market     numeric,
+  low        numeric,
+  primary key (product_id, d)
+);
+
+-- Whole One Piece singles market, one row per day.
+-- value = total market value chained day to day over cards that existed both days,
+-- so a new set coming out doesn't look like the market going up.
+create table if not exists market (
+  d         date primary key,
+  value     numeric not null,
+  raw_total numeric,
+  singles   int,
+  up        int,
+  down      int
+);
+
+create table if not exists settings (
+  id               int primary key default 1 check (id = 1),
+  default_drop_pct numeric not null default 15,
+  move_pct         numeric not null default 5
+);
+
+create table if not exists reports (
+  d       date primary key,
+  summary text,
+  body    jsonb
+);
+
+-- ---------- helper functions ----------
+create or replace function card_history(days int default 400)
+returns table (product_id int, h jsonb)
+language sql stable as $$
+  select p.product_id,
+         jsonb_agg(jsonb_build_array(p.d, p.market, p.low) order by p.d)
+  from prices p
+  where p.d >= current_date - days
+    and p.product_id in (select c.product_id from cards c where c.product_id is not null)
+  group by p.product_id
+$$;
+
+create or replace function history_counts()
+returns table (product_id int, n bigint)
+language sql stable as $$
+  select product_id, count(*) from prices group by product_id
+$$;
+
+-- ---------- security: only signed-in users (just you) can read or write ----------
+do $$
+declare t text;
+begin
+  foreach t in array array['binders','catalog','cards','prices','market','settings','reports'] loop
+    execute format('alter table %I enable row level security', t);
+    execute format('drop policy if exists "signed in full access" on %I', t);
+    execute format('create policy "signed in full access" on %I for all to authenticated using (true) with check (true)', t);
+  end loop;
+end $$;
+
+-- ---------- starting data (copied from the Claude tracker) ----------
+insert into settings (id, default_drop_pct, move_pct) values (1, 15, 5)
+  on conflict (id) do nothing;
+
+insert into binders (id, name, kind, sort, autofill) values
+  ('leaders', 'Leader Masterset', 'masterset', 1,
+     '{"rarity":"L","sets":"mainline","versions":["Standard","Alt art"]}'),
+  ('pc',      'PC Binder',        'binder',    2, null),
+  ('promos',  'Starter & Promo',  'binder',    3, null),
+  ('case-1',  'Display Case 1',   'case',      4, null)
+on conflict (id) do nothing;
+
+insert into cards (binder_id, product_id, name, number, version, rarity, set_name, buy_below, added_at)
+select 'pc', 680497, 'Bartholomew Kuma', 'OP12-119', 'Japanese Version 3rd Anniversary Set', 'SEC',
+       'One Piece Promotion Cards', 30, '2026-12-07T16:15:21Z'
+where not exists (select 1 from cards where product_id = 680497 and binder_id = 'pc');
+
+insert into prices (product_id, d, market, low) values (680497, '2026-12-07', 36.38, 30)
+  on conflict do nothing;

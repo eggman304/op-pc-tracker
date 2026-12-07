@@ -1,0 +1,13 @@
+{
+  "name": "op-pc-tracker",
+  "private": true,
+  "type": "module",
+  "description": "One Piece TCG collection tracker: daily TCGplayer prices, binders, masterset and alerts.",
+  "scripts": {
+    "daily": "node scripts/daily.mjs",
+    "backfill": "node scripts/backfill.mjs"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "2.45.4"
+  }
+}

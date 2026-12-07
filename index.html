@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>One Piece PC Tracker</title>
+<meta name="theme-color" content="#16121b">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="OP Tracker">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="band top">
+  <div class="wrap">
+    <div>
+      <h1>One Piece PC Tracker</h1>
+      <p class="lede">Binders, display cases and your leader masterset. TCGplayer near-mint market prices, checked every morning.</p>
+    </div>
+    <div class="stats">
+      <div class="stat"><b id="sCards">–</b><span>cards tracked</span></div>
+      <div class="stat"><b id="sBuy">–</b><span>buy signals</span></div>
+      <div class="stat"><b id="sDate">–</b><span>last check</span></div>
+    </div>
+  </div>
+</header>
+
+<main id="app" hidden>
+  <section class="band mv">
+    <div class="wrap">
+      <div class="mvhead">
+        <div><h2 id="mvTitle">One Piece market</h2><p class="sub" id="mvSub"></p></div>
+        <div class="mvnum"><b id="mvNow">–</b><span id="mvChg"></span></div>
+      </div>
+      <div class="mvctl">
+        <div class="chips" id="mvScope"></div>
+        <div class="rg seg" id="mvRange" role="group" aria-label="Chart range"></div>
+      </div>
+      <div class="fig" id="mvFig"><svg id="mvSvg" aria-label="Market value over time"></svg><div class="tip" id="mvTip" hidden></div><p class="figempty" id="mvEmpty" hidden></p></div>
+      <p class="mvread" id="mvRead"></p>
+    </div>
+  </section>
+
+  <section class="band">
+    <div class="wrap report">
+      <div>
+        <h2 id="repTitle">Today's report</h2>
+        <p class="sub" id="repSub">The first report arrives after the next morning check.</p>
+        <div id="alerts"></div>
+      </div>
+      <div>
+        <div class="mvtop"><h2>Biggest moves</h2><div class="rg seg" id="mvToggle" role="group" aria-label="Rank moves by"><button type="button" data-mv="pct" aria-pressed="true">%</button><button type="button" data-mv="usd" aria-pressed="false">$</button></div></div>
+        <p class="sub">Change since the previous check, all binders</p>
+        <div class="mlab up">▲ Rising</div>
+        <div class="mrow" id="mvUp"></div>
+        <div class="mlab dn">▼ Falling</div>
+        <div class="mrow" id="mvDn"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="band" style="padding-top:0">
+    <div class="wrap">
+      <div class="tabs" id="tabs" role="tablist" aria-label="Binders"></div>
+      <form class="newb" id="newBinder" hidden>
+        <label>Name<input id="nbName" required placeholder="Shelf case, Desk case, Zoro binder…"></label>
+        <label>Type<select id="nbKind"><option value="case">Display case</option><option value="binder">Binder</option><option value="masterset">Masterset checklist</option></select></label>
+        <button class="go" type="submit">Create</button>
+        <button class="btn" type="button" id="nbCancel">Cancel</button>
+      </form>
+      <div id="view"></div>
+    </div>
+  </section>
+
+  <section class="band" style="padding-top:0">
+    <div class="wrap">
+      <h2>Alert defaults</h2>
+      <p class="sub">Used for any card without its own drop %. Owned cards never trigger buy signals.</p>
+      <form class="set" id="setForm">
+        <label>Drop from 30-day high (%)<input id="dDrop" type="number" min="1" max="90" step="1" value="15"></label>
+        <label>Daily move worth noting (%)<input id="dMove" type="number" min="1" max="90" step="1" value="5"></label>
+        <button class="go" type="submit">Save defaults</button>
+        <span class="status" id="setStatus"></span>
+      </form>
+    </div>
+  </section>
+</main>
+
+<section class="band" id="login" hidden>
+  <div class="wrap">
+    <form class="loginbox" id="loginForm">
+      <h2>Sign in</h2>
+      <p class="sub" id="loginNote">Only you can see and edit this tracker.</p>
+      <label>Email<input id="lEmail" type="email" autocomplete="username" required></label>
+      <label>Password<input id="lPass" type="password" autocomplete="current-password" required></label>
+      <button class="go" type="submit">Sign in</button>
+      <p class="status" id="loginStatus"></p>
+    </form>
+  </div>
+</section>
+
+<footer class="band" style="padding-top:0"><div class="wrap">
+  Prices: TCGplayer market price via <a href="https://tcgcsv.com">TCGCSV</a>, updated once a day. Market price is an estimate from recent sales; when a card has no recent sales the lowest listing is shown instead and marked. Card images © their owners via TCGplayer.
+  <span id="who"></span>
+</div></footer>
+
+<template id="addTpl">
+  <form class="add" id="addForm" autocomplete="off">
+    <h3>Add a card</h3>
+    <div class="row2">
+      <div class="cb"><label for="fName">Card name</label><input id="fName" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="lName" placeholder="Luffy, Shanks, Nami…"><ul class="lb" id="lName" role="listbox" hidden></ul></div>
+      <div class="cb"><label for="fNum">Card number</label><input id="fNum" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="lNum" placeholder="OP05-119" autocapitalize="characters"><ul class="lb" id="lNum" role="listbox" hidden></ul></div>
+    </div>
+    <div id="verBox" hidden><div class="lbl">Pick the version <span id="verCount"></span></div><div class="vgrid" id="verList" role="radiogroup" aria-label="Version"></div></div>
+    <div class="row2">
+      <label>Buy at or under $<input id="fBuy" type="number" min="0" step="0.01" inputmode="decimal"></label>
+      <label>Alert on a drop of (%)<input id="fDrop" type="number" min="1" max="90" step="1" inputmode="numeric" placeholder="Default"></label>
+    </div>
+    <button class="go" type="submit" id="addBtn">Add</button>
+    <div class="status" id="addStatus"></div>
+  </form>
+</template>
+
+<script src="config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
