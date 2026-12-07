@@ -76,9 +76,10 @@ export const ext = (p, key) => (p.extendedData || []).find(x => x.name === key)?
 
 // "Shanks (Alternate Art) (Manga)" -> { base: "Shanks", version: "Alternate Art Manga" }
 export function splitName(name) {
-  // TCGplayer adds the collector number to same-named cards, e.g. "Sabo (001) (Alternate Art)".
-  // That "(001)" isn't an art style, so it's dropped from the tags.
-  const tags = [...String(name).matchAll(/\(([^)]+)\)/g)].map(m => m[1].trim()).filter(t => !/^\d{1,3}$/.test(t));
+  // TCGplayer adds the card number to many names: "Sabo (001) (Alternate Art)" in older sets,
+  // "Krieg (OP15-001) (Alternate Art)" in newer ones. Those aren't art styles, so they're dropped.
+  const isNumber = t => /^\d{1,3}$/.test(t) || /^[A-Z]{1,4}\d{0,2}-\d{2,3}[A-Z]?$/i.test(t);
+  const tags = [...String(name).matchAll(/\(([^)]+)\)/g)].map(m => m[1].trim()).filter(t => !isNumber(t));
   const base = String(name).replace(/\s*\(.*$/, '').trim();
   return { base, tags, version: tags.length ? tags.join(' · ') : 'Standard' };
 }
