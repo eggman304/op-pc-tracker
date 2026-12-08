@@ -326,6 +326,7 @@ async function onCardClick(e) {
 $('view').addEventListener('click', onCardClick);
 $('cardDlg').addEventListener('click', e => { if (e.target === $('cardDlg') || e.target.closest('.dlgx')) return $('cardDlg').close(); onCardClick(e); });
 async function onCardSubmit(e) {
+  if (e.target.matches('[data-mvpage]')) { e.preventDefault(); return moveToPage(dlgId, +e.target.querySelector('select').value); }
   if (e.target.matches('[data-rn]')) { e.preventDefault(); const v = e.target.querySelector('input').value.trim(); if (!v) return renderView(); const { error } = await sb.from('binders').update({ name: v }).eq('id', active); if (error) return alertBox(error.message); binders.find(x => x.id === active).name = v; render(); return; }
   if (!e.target.matches('[data-f]')) return; e.preventDefault();
   const id = e.target.closest('.pk').dataset.id, [b, d] = e.target.querySelectorAll('input'), sel = e.target.querySelector('select');
@@ -336,6 +337,7 @@ $('cardDlg').addEventListener('submit', onCardSubmit);
 
 // ---------- binder pages: 9 pockets a page, first and last page on their own, spreads between ----------
 const pagePos = new Map();               // binder id -> page number being viewed
+const DEFAULT_PAGES = 20;                 // first page + 18 middle pages + last page, like a standard 9-pocket binder
 let arranging = false, picked = null, turning = false, dlgId = null;
 const narrow = () => matchMedia('(max-width: 760px)').matches;
 const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -346,7 +348,7 @@ function layoutOf(b, list) {
   for (const c of ordered) { if (c.slot != null && c.slot >= 0 && !placed.has(c.slot)) placed.set(c.slot, c); else rest.push(c); }
   let i = 0; for (const c of rest) { while (placed.has(i)) i++; placed.set(i, c); }
   const maxSlot = placed.size ? Math.max(...placed.keys()) : -1;
-  let pages = Math.max(2, b.pages || 0, Math.ceil((maxSlot + 1) / 9));
+  let pages = Math.max(2, b.pages ?? DEFAULT_PAGES, Math.ceil((maxSlot + 1) / 9));
   if (pages % 2) pages++;
   const needed = Math.max(2, Math.ceil((maxSlot + 1) / 9) + (Math.ceil((maxSlot + 1) / 9) % 2));
   return { placed, pages, needed };
@@ -373,12 +375,13 @@ function pageHTML(pn, L, b, side) {
   let cells = ''; for (let i = 0; i < 9; i++) { const slot = (pn - 1) * 9 + i; cells += slotHTML(slot, L.placed.get(slot), b); }
   return `<div class="page" data-page="${pn}"><div class="pockets">${cells}</div><span class="pno">${pn}</span></div>`;
 }
+function emptyTail(L, N) { for (let s = (N - 2) * 9; s < N * 9; s++) if (L.placed.has(s)) return false; return true; }
 function pagesHTML(b, list) {
   const L = layoutOf(b, list), N = L.pages, p = Math.min(Math.max(1, pagePos.get(b.id) || 1), N);
   pagePos.set(b.id, p);
   const sp = spreadOf(p, N), shown = sp.filter(x => x != null);
   const atStart = stepTo(p, -1, N) === p, atEnd = stepTo(p, 1, N) === p;
-  const canShrink = N > L.needed && N > 2;
+  const canShrink = N > L.needed && N > 2 && emptyTail(L, N);
   return `<div class="btool">
       <button class="btn" type="button" data-turn="-1" ${atStart ? 'disabled' : ''} aria-label="Previous page">‹ Prev</button>
       <span class="pgl">${shown.length > 1 ? `Pages ${shown[0]}–${shown[1]}` : `Page ${shown[0]}`} <span class="note">of ${N}</span></span>
@@ -447,7 +450,21 @@ function refreshDlg(force) {
   const c = cards.find(x => x.id === dlgId);
   if (!c) { if (d.open) d.close(); return; }
   const b = binders.find(x => x.id === c.binder_id);
-  $('dlgBody').innerHTML = pocket(c, b && b.kind === 'masterset');
+  let move = '';
+  if (b && viewMode(b) === 'pages') {
+    const L = layoutOf(b, cards.filter(x => x.binder_id === b.id)); let cur = null;
+    for (const [s, x] of L.placed) if (x.id === c.id) cur = Math.floor(s / 9) + 1;
+    const opts = Array.from({ length: L.pages }, (_, i) => { const n = i + 1, free = 9 - [...Array(9).keys()].filter(k => L.placed.has(i * 9 + k)).length; return `<option value="${n}"${n === cur ? ' selected' : ''}>Page ${n}${n === cur ? ' (here now)' : free ? ` · ${free} empty` : ' · full'}</option>`; }).join('');
+    move = `<form class="mvpage" data-mvpage><label>Move to page<select aria-label="Page">${opts}</select></label><button class="btn" type="submit">Move</button><span class="status" id="mvStatus"></span></form>`;
+  }
+  $('dlgBody').innerHTML = pocket(c, b && b.kind === 'masterset') + move;
+}
+async function moveToPage(id, page) {
+  const c = cards.find(x => x.id === id), b = binders.find(x => x.id === c.binder_id), L = layoutOf(b, cards.filter(x => x.binder_id === b.id));
+  let target = null; for (let k = 0; k < 9; k++) if (!L.placed.has((page - 1) * 9 + k)) { target = (page - 1) * 9 + k; break; }
+  if (target == null) { $('mvStatus').textContent = `Page ${page} is full. Use Arrange cards to swap with a card there.`; return; }
+  const pos = new Map(); for (const [s, x] of L.placed) pos.set(x.id, s); pos.set(id, target);
+  if (await saveSlots(pos)) { pagePos.set(b.id, page); $('cardDlg').close(); renderView(); }
 }
 function pagesClick(e) {
   const mo = e.target.closest('[data-mode]'); if (mo) { store.set('opt-mode-' + active, mo.dataset.mode); arranging = false; picked = null; renderView(); return true; }

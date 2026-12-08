@@ -262,3 +262,7 @@ footer a{color:var(--muted)}
 .mrow .empty{grid-column:1/-1}
 @media(max-width:1000px) and (min-width:821px){.mrow{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:520px){.mrow{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.mvpage{display:flex;flex-wrap:wrap;align-items:end;gap:8px;margin-top:10px;background:var(--pocket);border:1px solid var(--line);border-radius:14px;padding:12px}
+.mvpage label{flex:1 1 160px}
+.mvpage select{width:100%}
+.mvpage .status{flex-basis:100%}
