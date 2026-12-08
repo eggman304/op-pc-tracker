@@ -172,12 +172,12 @@ function renderView() {
 
 // ---------- report + moves ----------
 function renderReport() {
-  const all = cards.map(c => ({ c, s: stats(c) })), buys = all.filter(x => x.s && x.s.buy);
+  const all = cards.map(c => ({ c, s: stats(c) })), buys = all.filter(x => x.s && x.s.buy && !x.c.owned).sort((x, y) => x.s.cur - y.s.cur); // unowned only, cheapest first
   $('sCards').textContent = cards.length; $('sBuy').textContent = buys.length;
   const last = market.at(-1)?.d || all.map(x => x.s && x.s.date).filter(Boolean).sort().at(-1);
   $('sDate').textContent = last ? new Date(last + 'T12:00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '–';
   if (latest) { $('repTitle').textContent = 'Report for ' + new Date(latest.d + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' }); $('repSub').textContent = latest.summary || ''; }
-  $('alerts').innerHTML = buys.length ? pager('al', buys.length) + pageOf('al', buys).map(({ c, s }) => `<div class="alert"><small>${esc(bName(c.binder_id))}</small><b>${esc(c.name)}</b> (${esc(c.number)}${c.version ? ' ' + esc(c.version) : ''}) is at ${money(s.cur)}${c.buy_below != null && s.cur <= c.buy_below ? ', at or under your ' + money(+c.buy_below) : ''}${s.fromHi < 0 ? ', ' + Math.abs(s.fromHi).toFixed(1) + '% under its 30-day high of ' + money(s.hi) : ''}.</div>`).join('') + '' : '<p class="empty">No buy signals right now.</p>';
+  $('alerts').innerHTML = buys.length ? `<div class="alhead"><span class="note">${buys.length} unowned card${buys.length > 1 ? 's' : ''} flagged · cheapest first</span>${pager('al', buys.length)}</div>` + pageOf('al', buys).map(({ c, s }) => `<div class="alert"><small>${esc(bName(c.binder_id))}</small><b>${esc(c.name)}</b> (${esc(c.number)}${c.version ? ' ' + esc(c.version) : ''}) is at ${money(s.cur)}${c.buy_below != null && s.cur <= c.buy_below ? ', at or under your ' + money(+c.buy_below) : ''}${s.fromHi < 0 ? ', ' + Math.abs(s.fromHi).toFixed(1) + '% under its 30-day high of ' + money(s.hi) : ''}.</div>`).join('') + '' : '<p class="empty">No buy signals right now.</p>';
   renderMoves(all);
 }
 // Report lists show 4 at a time.

@@ -150,6 +150,7 @@ async function main() {
     };
   }
   moves.sort((a, b) => Math.abs(b.s.d1) - Math.abs(a.s.d1));
+  buys.sort((a, b) => a.s.cur - b.s.cur); // cheapest first, same as the site
 
   const { data: mk } = await sb.from('market').select('d,value').order('d', { ascending: false }).limit(120);
   const mkt = marketSummary(mk || [], mrow);
