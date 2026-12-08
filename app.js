@@ -96,7 +96,7 @@ function stats(c) {
   const drop = Number(c.drop_pct || settings.default_drop_pct);
   const fromHi = hi ? (cur - hi) / hi * 100 : null;
   const buy = !c.owned && ((c.buy_below != null && cur <= Number(c.buy_below)) || (fromHi != null && win.length > 1 && fromHi <= -drop));
-  return { cur, dd1: prev != null ? cur - prev : null, d1: prev ? (cur - prev) / prev * 100 : null, d30: base && win.length > 1 ? (cur - base) / base * 100 : null, fromHi, hi, buy, estimated: last.p == null, date: last.d };
+  return { cur, dd1: prev != null ? cur - prev : null, d1: prev ? (cur - prev) / prev * 100 : null, d30: base && win.length > 1 ? (cur - base) / base * 100 : null, fromHi, hi, buy, estimated: last.p == null, low: last.low, date: last.d };
 }
 const bName = id => (binders.find(b => b.id === id) || {}).name || 'Binder';
 
@@ -126,7 +126,8 @@ function pocket(c, ms) {
     <div class="sleeve">${art}</div>
     <div class="num">${esc(c.number || '')}${c.rarity ? ' · ' + esc(c.rarity) : ''}</div><h3>${esc(c.name)}</h3>
     <div class="ver">${esc([c.version, ms ? '' : c.set_name].filter(Boolean).join(' · '))}</div>
-    <div class="price">${s ? money(s.cur) : '–'}${s && s.estimated ? '<span class="note"> low listing</span>' : ''}</div>
+    <div class="price">${s ? money(s.cur) : '–'}${s && s.estimated ? '<span class="note"> no recent sales</span>' : ''}</div>
+    ${s && s.low != null ? `<div class="ask" title="Cheapest copy listed on TCGplayer at the morning check; may include played condition">Lowest listing <b>${money(s.low)}</b></div>` : ''}
     <div class="chg"><span class="${cls(s && s.d1)}">1d ${pct(s && s.d1)}</span><span class="${cls(s && s.d30)}">30d ${pct(s && s.d30)}</span></div>
     ${spark(c, s)}
     ${rule ? `<div class="rules">${esc(rule)}</div>` : ''}
@@ -144,14 +145,15 @@ function renderView() {
   const v = $('view'), keep = $('addForm'); if (keep) keep.remove();
   const b = binders.find(x => x.id === active);
   if (!b) { v.innerHTML = '<p class="empty">No binders yet. Create one above.</p>'; return; }
-  const list = cards.filter(c => c.binder_id === b.id), ms = b.kind === 'masterset';
-  let head = `<div class="bhead"><div><h2>${esc(b.name)}</h2><div class="kind">${esc(KIND[b.kind] || 'Binder')} · ${list.length} card${list.length === 1 ? '' : 's'}</div></div><div class="bact"><button class="btn" type="button" data-rename>Rename</button><button class="btn" type="button" data-bdel>${list.length ? 'Delete…' : 'Delete'}</button></div></div>`;
+  const list = cards.filter(c => c.binder_id === b.id), ms = b.kind === 'masterset', mode = viewMode(b);
+  const modes = `<div class="rg seg" role="group" aria-label="View">${[['pages', 'Binder pages'], ['grid', 'Grid']].map(([m, l]) => `<button type="button" data-mode="${m}" aria-pressed="${mode === m}">${l}</button>`).join('')}</div>`;
+  let head = `<div class="bhead"><div><h2>${esc(b.name)}</h2><div class="kind">${esc(KIND[b.kind] || 'Binder')} · ${list.length} card${list.length === 1 ? '' : 's'}</div></div><div class="bact">${modes}<button class="btn" type="button" data-rename>Rename</button><button class="btn" type="button" data-bdel>${list.length ? 'Delete…' : 'Delete'}</button></div></div>`;
   let body = '';
   if (ms) {
     const own = list.filter(c => c.owned).length, miss = list.filter(c => !c.owned);
     const priced = miss.map(stats).filter(Boolean), cost = priced.reduce((a, s) => a + s.cur, 0), p = list.length ? own / list.length * 100 : 0;
     head += `${b.autofill ? '<p class="note" style="margin:-6px 0 12px">New mainline sets are added automatically: every leader, standard + regular alt art, as soon as the set appears on TCGplayer.</p>' : ''}<div class="prog"><div><b>${own} / ${list.length}</b> owned <span class="note">· ${p.toFixed(0)}% complete</span></div><div class="cost">Cost to finish<b>${priced.length ? money(cost) : '–'}</b>${priced.length < miss.length ? `${priced.length} of ${miss.length} missing priced so far` : ''}</div><div class="bar"><i style="width:${p.toFixed(1)}%"></i></div></div>
-    <div class="chips" style="margin-bottom:12px">${['all', 'missing', 'owned'].map(f => `<button class="chip" type="button" data-filter="${f}" aria-pressed="${filter === f}">${f[0].toUpperCase() + f.slice(1)}</button>`).join('')}</div>`;
+    ${mode === 'pages' ? '' : `<div class="chips" style="margin-bottom:12px">`}${mode === 'pages' ? '' : ['all', 'missing', 'owned'].map(f => `<button class="chip" type="button" data-filter="${f}" aria-pressed="${filter === f}">${f[0].toUpperCase() + f.slice(1)}</button>`).join('') + '</div>'}`;
     const shown = list.filter(c => filter === 'all' || (filter === 'owned') === !!c.owned), groups = new Map();
     for (const c of shown) { const k = c.set_name || 'Other'; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(c); }
     if (!openSets.size && groups.size) openSets.add([...groups.keys()][0]);
@@ -160,10 +162,12 @@ function renderView() {
     const sorted = [...list].sort((a, b) => String(b.added_at).localeCompare(String(a.added_at)));
     body = `<div class="grid"><div id="addSlot" style="display:contents"></div>${sorted.map(c => pocket(c, false)).join('')}</div>`;
   }
+  if (mode === 'pages') body = `<div class="grid" style="margin-bottom:18px"><div id="addSlot" style="display:contents"></div></div>` + pagesHTML(b, list);
   v.innerHTML = head + body;
   const slot = $('addSlot');
   if (keep) slot.replaceWith(keep); else { slot.replaceWith($('addTpl').content.cloneNode(true)); wireForm(); }
   $('addBtn').textContent = 'Add to ' + b.name;
+  refreshDlg();
 }
 
 // ---------- report + moves ----------
@@ -286,7 +290,8 @@ async function patchCard(id, patch) {
   const { error } = await sb.from('cards').update(patch).eq('id', id); if (error) return alertBox(error.message);
   Object.assign(cards.find(c => c.id === id), patch); render();
 }
-$('view').addEventListener('click', async e => {
+async function onCardClick(e) {
+  if (pagesClick(e)) return;
   const f = e.target.closest('[data-filter]'); if (f) { filter = f.dataset.filter; openSets.clear(); renderView(); return; }
   const rg = e.target.closest('[data-range]'); if (rg) { ranges.set(rg.closest('.pk').dataset.id, +rg.dataset.range); renderView(); return; }
   const b = binders.find(x => x.id === active);
@@ -301,19 +306,171 @@ $('view').addEventListener('click', async e => {
   const pk = e.target.closest('.pk'); if (!pk) return; const id = pk.dataset.id, c = cards.find(x => x.id === id);
   if (e.target.matches('[data-own]')) return patchCard(id, { owned: !c.owned });
   if (e.target.matches('[data-del]')) {
-    if (e.target.dataset.sure) { const { error } = await sb.from('cards').delete().eq('id', id); if (error) return alertBox(error.message); cards = cards.filter(x => x.id !== id); render(); }
+    if (e.target.dataset.sure) { const { error } = await sb.from('cards').delete().eq('id', id); if (error) return alertBox(error.message); cards = cards.filter(x => x.id !== id); if ($('cardDlg').open) $('cardDlg').close(); render(); }
     else { e.target.dataset.sure = 1; e.target.textContent = 'Tap again to remove'; }
   }
   if (e.target.matches('[data-edit]')) {
     pk.querySelector('.act').innerHTML = `<form data-f><input type="number" step="0.01" min="0" placeholder="Buy ≤ $" value="${c.buy_below ?? ''}" aria-label="Buy at or under"><input type="number" min="1" max="90" placeholder="Drop %" value="${c.drop_pct ?? ''}" aria-label="Drop percent"><select aria-label="Binder">${binders.map(x => `<option value="${esc(x.id)}"${x.id === c.binder_id ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select><button class="btn" type="submit">Save</button></form>`;
   }
-});
-$('view').addEventListener('submit', async e => {
+}
+$('view').addEventListener('click', onCardClick);
+$('cardDlg').addEventListener('click', e => { if (e.target === $('cardDlg') || e.target.closest('.dlgx')) return $('cardDlg').close(); onCardClick(e); });
+async function onCardSubmit(e) {
   if (e.target.matches('[data-rn]')) { e.preventDefault(); const v = e.target.querySelector('input').value.trim(); if (!v) return renderView(); const { error } = await sb.from('binders').update({ name: v }).eq('id', active); if (error) return alertBox(error.message); binders.find(x => x.id === active).name = v; render(); return; }
   if (!e.target.matches('[data-f]')) return; e.preventDefault();
   const id = e.target.closest('.pk').dataset.id, [b, d] = e.target.querySelectorAll('input'), sel = e.target.querySelector('select');
   patchCard(id, { buy_below: b.value === '' ? null : +b.value, drop_pct: d.value === '' ? null : +d.value, binder_id: sel.value });
+}
+$('view').addEventListener('submit', onCardSubmit);
+$('cardDlg').addEventListener('submit', onCardSubmit);
+
+// ---------- binder pages: 9 pockets a page, first and last page on their own, spreads between ----------
+const pagePos = new Map();               // binder id -> page number being viewed
+let arranging = false, picked = null, turning = false, dlgId = null;
+const narrow = () => matchMedia('(max-width: 760px)').matches;
+const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+function viewMode(b) { return store.get('opt-mode-' + b.id) || (b.kind === 'binder' ? 'pages' : 'grid'); }
+function layoutOf(b, list) {
+  const placed = new Map(), rest = [];
+  const ordered = [...list].sort((x, y) => (x.sort ?? 0) - (y.sort ?? 0) || String(x.added_at).localeCompare(String(y.added_at)));
+  for (const c of ordered) { if (c.slot != null && c.slot >= 0 && !placed.has(c.slot)) placed.set(c.slot, c); else rest.push(c); }
+  let i = 0; for (const c of rest) { while (placed.has(i)) i++; placed.set(i, c); }
+  const maxSlot = placed.size ? Math.max(...placed.keys()) : -1;
+  let pages = Math.max(2, b.pages || 0, Math.ceil((maxSlot + 1) / 9));
+  if (pages % 2) pages++;
+  const needed = Math.max(2, Math.ceil((maxSlot + 1) / 9) + (Math.ceil((maxSlot + 1) / 9) % 2));
+  return { placed, pages, needed };
+}
+// Pages shown together: page 1 alone on the right, then 2–3, 4–5 …, and the last (even) page alone on the left.
+function spreadOf(p, N) { if (narrow()) return [p]; const k = Math.floor(p / 2); return [k === 0 ? null : 2 * k, 2 * k + 1 <= N ? 2 * k + 1 : null]; }
+function stepTo(p, dir, N) {
+  if (narrow()) return Math.min(N, Math.max(1, p + dir));
+  const k = Math.min(Math.floor(N / 2), Math.max(0, Math.floor(p / 2) + dir));
+  return k === 0 ? 1 : 2 * k;
+}
+function slotHTML(slot, c, b) {
+  if (!c) return `<div class="slot empty" data-slot="${slot}"${arranging ? ' aria-label="Empty pocket"' : ''}></div>`;
+  const s = stats(c), ms = b.kind === 'masterset';
+  const cl = ['slot', 'full', picked === c.id ? 'picked' : '', s && s.buy ? 'buy' : '', ms && !c.owned ? 'missing' : ''].filter(Boolean).join(' ');
+  const art = c.product_id ? `<img src="${img(c.product_id)}" data-sm="${img(c.product_id, 'sm')}" alt="" loading="lazy" draggable="false">` : `<span class="noimg">${esc(c.name)}</span>`;
+  return `<div class="${cl}" data-slot="${slot}" data-id="${esc(c.id)}"${arranging ? ' draggable="true"' : ''} title="${esc(c.name)} ${esc(c.number || '')} ${esc(c.version || '')}" role="button" tabindex="0">
+    ${art}${c.owned ? '<span class="own" aria-label="Owned">✓</span>' : ''}
+    ${s ? `<span class="pt"><b>${money(s.cur)}</b>${s.low != null ? `<i>low ${money(s.low)}</i>` : ''}</span>` : ''}</div>`;
+}
+function pageHTML(pn, L, b, side) {
+  if (pn == null && side === 'back') return '<div class="page inside"></div>';
+  if (pn == null) return `<div class="page inside"><div class="cover"><b>${esc(b.name)}</b><span>${L.placed.size} card${L.placed.size === 1 ? '' : 's'} · ${L.pages} pages</span></div></div>`;
+  let cells = ''; for (let i = 0; i < 9; i++) { const slot = (pn - 1) * 9 + i; cells += slotHTML(slot, L.placed.get(slot), b); }
+  return `<div class="page" data-page="${pn}"><div class="pockets">${cells}</div><span class="pno">${pn}</span></div>`;
+}
+function pagesHTML(b, list) {
+  const L = layoutOf(b, list), N = L.pages, p = Math.min(Math.max(1, pagePos.get(b.id) || 1), N);
+  pagePos.set(b.id, p);
+  const sp = spreadOf(p, N), shown = sp.filter(x => x != null);
+  const atStart = stepTo(p, -1, N) === p, atEnd = stepTo(p, 1, N) === p;
+  const canShrink = N > L.needed && N > 2;
+  return `<div class="btool">
+      <button class="btn" type="button" data-turn="-1" ${atStart ? 'disabled' : ''} aria-label="Previous page">‹ Prev</button>
+      <span class="pgl">${shown.length > 1 ? `Pages ${shown[0]}–${shown[1]}` : `Page ${shown[0]}`} <span class="note">of ${N}</span></span>
+      <button class="btn" type="button" data-turn="1" ${atEnd ? 'disabled' : ''} aria-label="Next page">Next ›</button>
+      <span class="sp"></span>
+      <button class="btn ${arranging ? 'on' : ''}" type="button" data-arrange aria-pressed="${arranging}">${arranging ? 'Done arranging' : 'Arrange cards'}</button>
+      <button class="btn" type="button" data-addsheet>+ Add sheet</button>
+      ${canShrink ? '<button class="btn" type="button" data-rmsheet>Remove empty sheet</button>' : ''}
+    </div>
+    ${arranging ? `<p class="arrhint">${picked ? 'Now tap the pocket to put it in (any page; the card there swaps places). Tap it again to cancel.' : 'Tap a card to pick it up' + (narrow() ? '.' : ', or drag it to another pocket.')}</p>` : ''}
+    <div class="bookwrap"><div class="book${narrow() ? ' single' : ''}${arranging ? ' arranging' : ''}" id="book">${sp.map((x, i) => pageHTML(x, L, b, i ? 'back' : 'front')).join('')}${narrow() ? '' : '<div class="rings" aria-hidden="true"><i></i><i></i><i></i></div>'}</div></div>`;
+}
+function turn(dir) {
+  if (turning) return;
+  const b = binders.find(x => x.id === active); if (!b) return;
+  const L = layoutOf(b, cards.filter(c => c.binder_id === b.id)), N = L.pages, p = pagePos.get(b.id) || 1, q = stepTo(p, dir, N);
+  if (q === p) return;
+  pagePos.set(b.id, q);
+  const book = $('book');
+  if (reduceMotion() || !book) return renderView();
+  const cur = spreadOf(p, N), nxt = spreadOf(q, N), H = (x, side) => pageHTML(x, L, b, side), rings = narrow() ? '' : '<div class="rings" aria-hidden="true"><i></i><i></i><i></i></div>';
+  let under, leaf;
+  if (narrow()) {
+    if (dir > 0) { under = H(nxt[0]); leaf = `<div class="leaf single fwd"><div class="face front">${H(cur[0])}</div><div class="face back"><div class="page blank"></div></div></div>`; }
+    else { under = H(cur[0]); leaf = `<div class="leaf single in"><div class="face front">${H(nxt[0])}</div><div class="face back"><div class="page blank"></div></div></div>`; }
+  } else if (dir > 0) { under = H(cur[0], 'front') + H(nxt[1], 'back'); leaf = `<div class="leaf right fwd"><div class="face front">${H(cur[1], 'back')}</div><div class="face back">${H(nxt[0], 'front')}</div></div>`; }
+  else { under = H(nxt[0], 'front') + H(cur[1], 'back'); leaf = `<div class="leaf left bwd"><div class="face front">${H(cur[0], 'front')}</div><div class="face back">${H(nxt[1], 'back')}</div></div>`; }
+  turning = true;
+  book.style.minHeight = book.offsetHeight + 'px'; // keep the book's size while the page turns
+  book.innerHTML = under + rings + leaf;
+  const done = () => { if (!turning) return; turning = false; renderView(); };
+  book.querySelector('.leaf').addEventListener('animationend', done, { once: true });
+  setTimeout(done, 1300);
+}
+async function saveSlots(pos) {
+  const ids = [...pos.keys()], slots = ids.map(i => pos.get(i));
+  const { error } = await sb.rpc('set_slots', { ids, slots });
+  if (error) { alertBox(/set_slots|PGRST202|function/i.test(error.message) ? 'Run supabase/migrations/002_binder_pages.sql in the Supabase SQL Editor once, then try again.' : error.message); return false; }
+  for (const c of cards) if (pos.has(c.id)) c.slot = pos.get(c.id);
+  return true;
+}
+async function moveCard(id, target) {
+  const b = binders.find(x => x.id === active), list = cards.filter(c => c.binder_id === b.id), L = layoutOf(b, list);
+  const pos = new Map(); for (const [s, c] of L.placed) pos.set(c.id, s);
+  const from = pos.get(id); if (from == null || from === target) { picked = null; return renderView(); }
+  const occ = L.placed.get(target);
+  pos.set(id, target); if (occ) pos.set(occ.id, from);
+  picked = null;
+  if (await saveSlots(pos)) renderView();
+}
+async function addSheet(dir) {
+  const b = binders.find(x => x.id === active), L = layoutOf(b, cards.filter(c => c.binder_id === b.id));
+  const pages = dir > 0 ? L.pages + 2 : Math.max(L.needed, L.pages - 2);
+  const { error } = await sb.from('binders').update({ pages }).eq('id', b.id);
+  if (error) return alertBox(/pages/.test(error.message) ? 'Run supabase/migrations/002_binder_pages.sql in the Supabase SQL Editor once, then try again.' : error.message);
+  b.pages = pages; if (dir > 0) pagePos.set(b.id, pages - 1); else pagePos.set(b.id, Math.min(pagePos.get(b.id) || 1, pages));
+  renderView();
+}
+function openCard(id) {
+  const c = cards.find(x => x.id === id); if (!c) return;
+  dlgId = id; refreshDlg(true);
+  if (!$('cardDlg').open) $('cardDlg').showModal();
+}
+function refreshDlg(force) {
+  const d = $('cardDlg'); if (!d.open && !force) return;
+  const c = cards.find(x => x.id === dlgId);
+  if (!c) { if (d.open) d.close(); return; }
+  const b = binders.find(x => x.id === c.binder_id);
+  $('dlgBody').innerHTML = pocket(c, b && b.kind === 'masterset');
+}
+function pagesClick(e) {
+  const mo = e.target.closest('[data-mode]'); if (mo) { store.set('opt-mode-' + active, mo.dataset.mode); arranging = false; picked = null; renderView(); return true; }
+  const tn = e.target.closest('[data-turn]'); if (tn) { turn(+tn.dataset.turn); return true; }
+  if (e.target.closest('[data-arrange]')) { arranging = !arranging; picked = null; renderView(); return true; }
+  if (e.target.closest('[data-addsheet]')) { addSheet(1); return true; }
+  if (e.target.closest('[data-rmsheet]')) { addSheet(-1); return true; }
+  const sl = e.target.closest('[data-slot]'); if (!sl || turning) return !!sl;
+  const slot = +sl.dataset.slot, cid = sl.dataset.id;
+  if (arranging) {
+    if (!picked) { if (cid) { picked = cid; renderView(); } }
+    else if (picked === cid) { picked = null; renderView(); }
+    else moveCard(picked, slot);
+  } else if (cid) openCard(cid);
+  return true;
+}
+// Keyboard: arrows turn pages; Enter opens a pocket.
+document.addEventListener('keydown', e => {
+  if (!$('book') || $('cardDlg').open || /INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName || '')) return;
+  if (e.key === 'ArrowRight') { e.preventDefault(); turn(1); } else if (e.key === 'ArrowLeft') { e.preventDefault(); turn(-1); }
+  else if (e.key === 'Enter' && document.activeElement?.matches?.('[data-slot]')) document.activeElement.click();
 });
+// Swipe to turn on touch screens.
+let sw = null;
+$('view').addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse' && e.target.closest('#book')) sw = { x: e.clientX, y: e.clientY }; });
+$('view').addEventListener('pointerup', e => { if (!sw) return; const dx = e.clientX - sw.x, dy = e.clientY - sw.y; sw = null; if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) turn(dx < 0 ? 1 : -1); });
+// Drag and drop between pockets (computer).
+$('view').addEventListener('dragstart', e => { const sl = e.target.closest('[data-slot][data-id]'); if (!arranging || !sl) return; picked = sl.dataset.id; sl.classList.add('picked'); e.dataTransfer.setData('text/plain', picked); e.dataTransfer.effectAllowed = 'move'; });
+$('view').addEventListener('dragover', e => { const sl = e.target.closest('[data-slot]'); if (!arranging || !sl || !picked) return; e.preventDefault(); document.querySelectorAll('.slot.over').forEach(x => x !== sl && x.classList.remove('over')); sl.classList.add('over'); });
+$('view').addEventListener('drop', e => { const sl = e.target.closest('[data-slot]'); if (!arranging || !sl || !picked) return; e.preventDefault(); moveCard(picked, +sl.dataset.slot); });
+$('view').addEventListener('dragend', () => { document.querySelectorAll('.slot.over').forEach(x => x.classList.remove('over')); });
+let lastNarrow = narrow();
+addEventListener('resize', () => { if (narrow() !== lastNarrow) { lastNarrow = narrow(); if ($('book')) renderView(); } });
 
 // ---------- add card: search TCGplayer's catalog ----------
 let selNum = null, selName = null, versions = [];

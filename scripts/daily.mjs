@@ -159,7 +159,7 @@ async function main() {
   const lines = [];
   if (buys.length) {
     lines.push(`BUY SIGNALS (${buys.length})`);
-    for (const { c, s } of buys.slice(0, 8)) lines.push(`• ${c.name} ${c.number} ${c.version || ''} – ${money(s.cur)} · ${c.buy_below != null && s.cur <= c.buy_below ? 'under your ' + money(+c.buy_below) : Math.abs(s.fromHi).toFixed(0) + '% under 30-day high'} [${bName[c.binder_id]}]`);
+    for (const { c, s } of buys.slice(0, 8)) lines.push(`• ${c.name} ${c.number} ${c.version || ''} – ${money(s.cur)}${s.low != null && s.low !== s.cur ? ` (lowest listing ${money(s.low)})` : ''} · ${c.buy_below != null && s.cur <= c.buy_below ? 'under your ' + money(+c.buy_below) : Math.abs(s.fromHi).toFixed(0) + '% under 30-day high'} [${bName[c.binder_id]}]`);
   }
   if (moves.length) {
     lines.push(`MOVES`);
@@ -178,7 +178,7 @@ async function main() {
     ? `${buys.length} buy signal${buys.length > 1 ? 's' : ''}${moves[0] ? ` · biggest move ${moves[0].c.name} ${pct(moves[0].s.d1)}` : ''}`
     : moves[0] ? `No buy signals · biggest move ${moves[0].c.name} ${moves[0].c.number} ${pct(moves[0].s.d1)}` : 'No buy signals · a quiet day';
   const body = {
-    buys: buys.map(({ c, s }) => ({ id: c.id, name: c.name, number: c.number, version: c.version, binder: bName[c.binder_id], price: s.cur })),
+    buys: buys.map(({ c, s }) => ({ id: c.id, name: c.name, number: c.number, version: c.version, binder: bName[c.binder_id], price: s.cur, low: s.low })),
     moves: moves.map(({ c, s }) => ({ id: c.id, name: c.name, number: c.number, d1: round(s.d1), dd1: round(s.dd1), price: s.cur })),
     newSets, masterset: ms, market: mkt, lines,
     run_day: runDay, scheduled_day: process.env.EVENT === 'schedule' ? runDay : undefined,
@@ -212,7 +212,7 @@ function stats(h, c, dropDefault) {
   const fromHi = hi ? (cur - hi) / hi * 100 : null;
   const drop = Number(c.drop_pct || dropDefault);
   const buy = !c.owned && ((c.buy_below != null && cur <= Number(c.buy_below)) || (fromHi != null && win.length > 1 && fromHi <= -drop));
-  return { cur, d1: prev ? (cur - prev) / prev * 100 : null, dd1: prev != null ? cur - prev : null, fromHi, buy };
+  return { cur, low: last.low, d1: prev ? (cur - prev) / prev * 100 : null, dd1: prev != null ? cur - prev : null, fromHi, buy };
 }
 
 function marketSummary(rows, today) {
