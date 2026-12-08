@@ -3,7 +3,10 @@ name: Daily price check
 on:
   schedule:
     # 11:41 UTC = 6:41 AM Eastern in winter (7:41 AM in summer). TCGCSV refreshes ~20:00 UTC the day before.
+    # GitHub sometimes skips scheduled runs, so two backups follow; they exit at once if the report already went out.
     - cron: '41 11 * * *'
+    - cron: '41 12 * * *'
+    - cron: '41 13 * * *'
   workflow_dispatch: {}
 
 permissions:
@@ -30,6 +33,7 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
           NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          EVENT: ${{ github.event_name }}
           SITE_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/
       - name: Save today's price snapshot
         run: |

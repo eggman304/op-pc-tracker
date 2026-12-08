@@ -27,7 +27,13 @@ async function dataDate() {
 async function main() {
   await preflight(sb);
   const d = await dataDate();
-  console.log('Data date', d);
+  const runDay = new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
+  console.log('Data date', d, '· run day', runDay);
+  // Backup schedule: if an earlier scheduled run already sent today's report, stop here.
+  if (process.env.EVENT === 'schedule') {
+    const { data: last } = await sb.from('reports').select('d,body').order('d', { ascending: false }).limit(1);
+    if (last?.[0]?.body?.scheduled_day === runDay) return console.log('Already reported today; backup run skipped.');
+  }
 
   // 1. Catalog + today's snapshot for every One Piece single.
   const groups = (await getJSON(`${TCG}/groups`)).results;
@@ -175,6 +181,7 @@ async function main() {
     buys: buys.map(({ c, s }) => ({ id: c.id, name: c.name, number: c.number, version: c.version, binder: bName[c.binder_id], price: s.cur })),
     moves: moves.map(({ c, s }) => ({ id: c.id, name: c.name, number: c.number, d1: round(s.d1), dd1: round(s.dd1), price: s.cur })),
     newSets, masterset: ms, market: mkt, lines,
+    run_day: runDay, scheduled_day: process.env.EVENT === 'schedule' ? runDay : undefined,
   };
   { const { error } = await sb.from('reports').upsert({ d, summary: `${summary}.`, body }); if (error) throw error; }
 

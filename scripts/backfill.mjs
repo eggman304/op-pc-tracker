@@ -41,10 +41,11 @@ async function main() {
     if ((Date.now() - t0) / 60000 > BUDGET_MIN) { console.log('Time budget reached; re-run the workflow to continue.'); break; }
     const file = path.join(tmp, `${d}.7z`);
     let ok = false;
-    for (let tryN = 1; tryN <= 3 && !ok; tryN++) {
+    for (let tryN = 1; tryN <= 5 && !ok; tryN++) {
       try {
         const r = await fetch(`https://tcgcsv.com/archive/tcgplayer/prices-${d}.ppmd.7z`, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(180000) });
         if (r.status === 404) { console.log(d, 'no archive (404)'); break; }
+        if (r.status === 429) { const wait = Math.min(300, +(r.headers.get('retry-after') || 0) || 60 * tryN); console.log(d, `rate limited, waiting ${wait}s`); await sleep(wait * 1000); continue; }
         if (!r.ok) throw new Error('HTTP ' + r.status);
         fs.writeFileSync(file, Buffer.from(await r.arrayBuffer()));
         ok = true;
@@ -70,7 +71,7 @@ async function main() {
     else console.log(d, 'no One Piece prices in archive');
     } catch (e) { console.log(d, 'skipped:', e.message); }
     fs.rmSync(file, { force: true }); fs.rmSync(out, { recursive: true, force: true });
-    await sleep(300);
+    await sleep(2000); // gentle on TCGCSV
   }
   console.log(`Fetched ${done} days, ${missing} missing.`);
   console.log('Market rows:', await rebuildMarket(sb));
