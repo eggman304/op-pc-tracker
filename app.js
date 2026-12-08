@@ -177,19 +177,29 @@ function renderReport() {
   const last = market.at(-1)?.d || all.map(x => x.s && x.s.date).filter(Boolean).sort().at(-1);
   $('sDate').textContent = last ? new Date(last + 'T12:00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '–';
   if (latest) { $('repTitle').textContent = 'Report for ' + new Date(latest.d + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' }); $('repSub').textContent = latest.summary || ''; }
-  $('alerts').innerHTML = buys.length ? buys.slice(0, 8).map(({ c, s }) => `<div class="alert"><small>${esc(bName(c.binder_id))}</small><b>${esc(c.name)}</b> (${esc(c.number)}${c.version ? ' ' + esc(c.version) : ''}) is at ${money(s.cur)}${c.buy_below != null && s.cur <= c.buy_below ? ', at or under your ' + money(+c.buy_below) : ''}${s.fromHi < 0 ? ', ' + Math.abs(s.fromHi).toFixed(1) + '% under its 30-day high of ' + money(s.hi) : ''}.</div>`).join('') + (buys.length > 8 ? `<p class="note">+${buys.length - 8} more in the binders below.</p>` : '') : '<p class="empty">No buy signals right now.</p>';
+  $('alerts').innerHTML = buys.length ? pager('al', buys.length) + pageOf('al', buys).map(({ c, s }) => `<div class="alert"><small>${esc(bName(c.binder_id))}</small><b>${esc(c.name)}</b> (${esc(c.number)}${c.version ? ' ' + esc(c.version) : ''}) is at ${money(s.cur)}${c.buy_below != null && s.cur <= c.buy_below ? ', at or under your ' + money(+c.buy_below) : ''}${s.fromHi < 0 ? ', ' + Math.abs(s.fromHi).toFixed(1) + '% under its 30-day high of ' + money(s.hi) : ''}.</div>`).join('') + '' : '<p class="empty">No buy signals right now.</p>';
   renderMoves(all);
 }
+// Report lists show 4 at a time.
+const PER = 4, pg = { al: 0, up: 0, dn: 0 }, pgLen = { al: 0, up: 0, dn: 0 };
+function pageOf(k, list) { pgLen[k] = list.length; const max = Math.max(0, Math.ceil(list.length / PER) - 1); pg[k] = Math.min(pg[k], max); return list.slice(pg[k] * PER, pg[k] * PER + PER); }
+function pager(k, n) {
+  if (n <= PER) return '';
+  const a = pg[k] * PER + 1, b = Math.min(n, a + PER - 1), last = Math.ceil(n / PER) - 1;
+  return `<div class="pager"><button type="button" class="btn" data-pg="${k}" data-d="-1" ${pg[k] ? '' : 'disabled'} aria-label="Previous 4">‹</button><span>${a}–${b} of ${n}</span><button type="button" class="btn" data-pg="${k}" data-d="1" ${pg[k] < last ? '' : 'disabled'} aria-label="Next 4">›</button></div>`;
+}
+document.addEventListener('click', e => { const b = e.target.closest('[data-pg]'); if (!b) return; const k = b.dataset.pg; pg[k] = Math.max(0, pg[k] + +b.dataset.d); renderReport(); });
 function renderMoves(all) {
   const key = x => mvMode === 'pct' ? x.s.d1 : x.s.dd1, m = all.filter(x => x.s && x.s.d1 != null && x.s.dd1);
-  const up = m.filter(x => x.s.dd1 > 0).sort((a, b) => key(b) - key(a)).slice(0, 8), dn = m.filter(x => x.s.dd1 < 0).sort((a, b) => key(a) - key(b)).slice(0, 8);
+  const up = m.filter(x => x.s.dd1 > 0).sort((a, b) => key(b) - key(a)), dn = m.filter(x => x.s.dd1 < 0).sort((a, b) => key(a) - key(b));
   const tile = ({ c, s }) => `<div class="mt${s.dd1 < 0 ? ' down' : ''}"><b class="${cls(s.dd1)}">${mvMode === 'pct' ? pct(s.d1) : sd(s.dd1)}</b><span class="mn" title="${esc(c.name)}">${esc(c.name)}</span><span class="note">${esc(c.number)}${c.version ? ' · ' + esc(c.version) : ''}</span><span class="note">${esc(bName(c.binder_id))}</span><span class="mp">${money(s.cur)} <span class="note">${mvMode === 'pct' ? sd(s.dd1) : pct(s.d1)}</span></span></div>`;
   const none = m.length ? null : 'Shows up once cards have two days of prices.';
-  $('mvUp').innerHTML = up.length ? up.map(tile).join('') : `<p class="empty">${none || 'Nothing rose since the last check.'}</p>`;
-  $('mvDn').innerHTML = dn.length ? dn.map(tile).join('') : `<p class="empty">${none || 'Nothing dropped since the last check.'}</p>`;
+  $('mvUp').innerHTML = up.length ? pageOf('up', up).map(tile).join('') : `<p class="empty">${none || 'Nothing rose since the last check.'}</p>`;
+  $('mvDn').innerHTML = dn.length ? pageOf('dn', dn).map(tile).join('') : `<p class="empty">${none || 'Nothing dropped since the last check.'}</p>`;
+  $('pgUp').innerHTML = pager('up', up.length); $('pgDn').innerHTML = pager('dn', dn.length);
   for (const b of $('mvToggle').children) b.setAttribute('aria-pressed', b.dataset.mv === mvMode);
 }
-$('mvToggle').addEventListener('click', e => { const b = e.target.closest('[data-mv]'); if (!b) return; mvMode = b.dataset.mv; store.set('opt-mv', mvMode); renderReport(); });
+$('mvToggle').addEventListener('click', e => { const b = e.target.closest('[data-mv]'); if (!b) return; mvMode = b.dataset.mv; pg.up = pg.dn = 0; store.set('opt-mv', mvMode); renderReport(); });
 
 // ---------- market chart ----------
 function mySeries(list, days) {

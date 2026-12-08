@@ -251,3 +251,14 @@ footer a{color:var(--muted)}
 @keyframes flipIn{from{transform:rotateY(-180deg)}to{transform:rotateY(0)}}
 @keyframes shade{50%{opacity:1}}
 @media(max-width:760px){.book{padding:10px}.page{padding:8px 8px 22px}.pockets{gap:6px}.slot .pt{font-size:10px;padding:1px 4px}.leaf{top:10px;bottom:10px}.leaf.single{left:10px;right:10px}.btool .sp{display:none}.bact{width:100%}}
+/* report lists: pages of 4 */
+.pager{display:inline-flex;align-items:center;gap:6px;font:500 13px Inter,sans-serif;color:var(--muted);font-variant-numeric:tabular-nums}
+.pager .btn{min-height:30px;min-width:34px;padding:2px 10px;justify-content:center;font-size:16px}
+.pager .btn[disabled]{opacity:.3;cursor:default}
+#alerts>.pager{margin:-4px 0 10px}
+.mlab{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.mrow{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));overflow:visible;scroll-snap-type:none}
+.mrow .mt{flex:none;min-width:0}
+.mrow .empty{grid-column:1/-1}
+@media(max-width:1000px) and (min-width:821px){.mrow{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:520px){.mrow{grid-template-columns:repeat(2,minmax(0,1fr))}}
