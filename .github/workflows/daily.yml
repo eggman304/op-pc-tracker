@@ -7,7 +7,13 @@ on:
     - cron: '41 11 * * *'
     - cron: '41 12 * * *'
     - cron: '41 13 * * *'
-  workflow_dispatch: {}
+  # Started each morning by the Supabase scheduler (see supabase/migrations/003_reliable_schedule.sql)
+  # with auto=true; GitHub's own cron above is only a backup because it can run hours late.
+  workflow_dispatch:
+    inputs:
+      auto:
+        description: 'Started by the morning scheduler (sends the once-a-day report)'
+        default: 'false'
 
 permissions:
   contents: write
@@ -33,7 +39,7 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
           NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
-          EVENT: ${{ github.event_name }}
+          EVENT: ${{ (github.event_name == 'schedule' || inputs.auto == 'true') && 'schedule' || github.event_name }}
           SITE_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/
       - name: Save today's price snapshot
         run: |
