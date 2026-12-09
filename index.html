@@ -79,12 +79,11 @@
 
   <section class="band" style="padding-top:0">
     <div class="wrap">
-      <h2>Alert defaults</h2>
-      <p class="sub">Used for any card without its own drop %. Owned cards never trigger buy signals.</p>
+      <h2>Report settings</h2>
+      <p class="sub">Buy alerts come from the buy price you set on each card. Owned cards never get buy alerts.</p>
       <form class="set" id="setForm">
-        <label>Drop from 30-day high (%)<input id="dDrop" type="number" min="1" max="90" step="1" value="15"></label>
         <label>Daily move worth noting (%)<input id="dMove" type="number" min="1" max="90" step="1" value="5"></label>
-        <button class="go" type="submit">Save defaults</button>
+        <button class="go" type="submit">Save</button>
         <span class="status" id="setStatus"></span>
       </form>
     </div>
@@ -119,9 +118,8 @@
       <div class="cb"><label for="fNum">Card number</label><input id="fNum" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="lNum" placeholder="OP05-119" autocapitalize="characters"><ul class="lb" id="lNum" role="listbox" hidden></ul></div>
     </div>
     <div id="verBox" hidden><div class="lbl">Pick the version <span id="verCount"></span></div><div class="vgrid" id="verList" role="radiogroup" aria-label="Version"></div></div>
-    <div class="row2">
-      <label>Buy at or under $<input id="fBuy" type="number" min="0" step="0.01" inputmode="decimal"></label>
-      <label>Alert on a drop of (%)<input id="fDrop" type="number" min="1" max="90" step="1" inputmode="numeric" placeholder="Default"></label>
+    <div class="row2 one">
+      <label>Buy at or under $ <span class="note">(sends a buy alert when the price gets there)</span><input id="fBuy" type="number" min="0" step="0.01" inputmode="decimal"></label>
     </div>
     <button class="go" type="submit" id="addBtn">Add</button>
     <div class="status" id="addStatus"></div>

@@ -211,8 +211,7 @@ function stats(h, c, dropDefault) {
   const win = h.filter(x => (end - new Date(x.d + 'T12:00:00Z')) / 864e5 <= 30);
   const hi = Math.max(...win.map(P));
   const fromHi = hi ? (cur - hi) / hi * 100 : null;
-  const drop = Number(c.drop_pct || dropDefault);
-  const buy = !c.owned && ((c.buy_below != null && cur <= Number(c.buy_below)) || (fromHi != null && win.length > 1 && fromHi <= -drop));
+  const buy = !c.owned && c.buy_below != null && cur <= Number(c.buy_below); // price-only buy signal
   return { cur, low: last.low, d1: prev ? (cur - prev) / prev * 100 : null, dd1: prev != null ? cur - prev : null, fromHi, buy };
 }
 

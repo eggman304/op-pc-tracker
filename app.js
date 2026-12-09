@@ -70,7 +70,7 @@ async function loadAll() {
     hist = new Map((h.data || []).map(x => [x.product_id, x.h.map(([d, p, low]) => ({ d, p: p == null ? null : +p, low: low == null ? null : +low }))]));
     if (s.data) settings = s.data;
     latest = r.data?.[0] || null;
-    $('dDrop').value = settings.default_drop_pct; $('dMove').value = settings.move_pct;
+    $('dMove').value = settings.move_pct;
     render();
   } catch (e) {
     console.error(e);
@@ -93,9 +93,8 @@ function stats(c) {
   const last = h.at(-1), cur = P(last), prev = h.length > 1 ? P(h.at(-2)) : null;
   const end = dt(last.d), win = h.filter(x => end - dt(x.d) <= 30 * DAY);
   const hi = Math.max(...win.map(P)), base = P(win[0]);
-  const drop = Number(c.drop_pct || settings.default_drop_pct);
   const fromHi = hi ? (cur - hi) / hi * 100 : null;
-  const buy = !c.owned && ((c.buy_below != null && cur <= Number(c.buy_below)) || (fromHi != null && win.length > 1 && fromHi <= -drop));
+  const buy = !c.owned && c.buy_below != null && cur <= Number(c.buy_below); // price-only buy signal
   return { cur, dd1: prev != null ? cur - prev : null, d1: prev ? (cur - prev) / prev * 100 : null, d30: base && win.length > 1 ? (cur - base) / base * 100 : null, fromHi, hi, buy, estimated: last.p == null, low: last.low, date: last.d };
 }
 const bName = id => (binders.find(b => b.id === id) || {}).name || 'Binder';
@@ -120,7 +119,7 @@ function spark(c, s) {
 function pocket(c, ms) {
   const s = stats(c);
   const tag = c.owned ? '<span class="tag own">Owned</span>' : !c.product_id ? '<span class="tag warn">Needs a listing</span>' : s && s.buy ? '<span class="tag">Buy signal</span>' : '';
-  const rule = c.owned ? '' : [c.buy_below != null ? 'Buy ≤ ' + money(+c.buy_below) : null, 'Drop ' + (c.drop_pct || settings.default_drop_pct) + '%'].filter(Boolean).join(' · ');
+  const rule = c.owned ? '' : c.buy_below != null ? 'Buy at or under ' + money(+c.buy_below) : 'No buy price set';
   const art = c.product_id ? `<img src="${img(c.product_id)}" data-sm="${img(c.product_id, 'sm')}" alt="${esc(c.name)} ${esc(c.version || '')}" loading="lazy">` : `<div class="noimg">No image</div>`;
   return `<article class="pk${s && s.buy ? ' buy' : ''}${c.owned ? ' owned' : ''}" data-id="${esc(c.id)}">${tag}
     <div class="sleeve">${art}</div>
@@ -131,7 +130,7 @@ function pocket(c, ms) {
     <div class="chg"><span class="${cls(s && s.d1)}">1d ${pct(s && s.d1)}</span><span class="${cls(s && s.d30)}">30d ${pct(s && s.d30)}</span></div>
     ${spark(c, s)}
     ${rule ? `<div class="rules">${esc(rule)}</div>` : ''}
-    <div class="act">${ms || c.owned ? `<button type="button" class="ownbtn" data-own aria-pressed="${!!c.owned}">${c.owned ? 'Owned ✓' : 'Mark owned'}</button>` : ''}<a class="btn" href="${esc(tcgUrl(c))}" target="_blank" rel="noopener">TCGplayer ↗</a><button type="button" data-edit>Edit</button><button type="button" data-del>Remove</button></div>
+    <div class="act"><button type="button" class="ownbtn" data-own aria-pressed="${!!c.owned}">${c.owned ? 'Owned ✓' : 'Mark owned'}</button><a class="btn" href="${esc(tcgUrl(c))}" target="_blank" rel="noopener">TCGplayer ↗</a><button type="button" data-edit>Edit</button><button type="button" data-del>Remove</button></div>
   </article>`;
 }
 document.addEventListener('error', e => { const t = e.target; if (t.tagName === 'IMG' && t.dataset.sm && t.src !== t.dataset.sm) t.src = t.dataset.sm; }, true);
@@ -149,17 +148,19 @@ function renderView() {
   const modes = `<div class="rg seg" role="group" aria-label="View">${[['pages', 'Binder pages'], ['grid', 'Grid']].map(([m, l]) => `<button type="button" data-mode="${m}" aria-pressed="${mode === m}">${l}</button>`).join('')}</div>`;
   let head = `<div class="bhead"><div><h2>${esc(b.name)}</h2><div class="kind">${esc(KIND[b.kind] || 'Binder')} · ${list.length} card${list.length === 1 ? '' : 's'}</div></div><div class="bact">${modes}<button class="btn" type="button" data-rename>Rename</button><button class="btn" type="button" data-bdel>${list.length ? 'Delete…' : 'Delete'}</button></div></div>`;
   let body = '';
-  if (ms) {
+  {
     const own = list.filter(c => c.owned).length, miss = list.filter(c => !c.owned);
     const priced = miss.map(stats).filter(Boolean), cost = priced.reduce((a, s) => a + s.cur, 0), p = list.length ? own / list.length * 100 : 0;
-    head += `${b.autofill ? '<p class="note" style="margin:-6px 0 12px">New mainline sets are added automatically: every leader, standard + regular alt art, as soon as the set appears on TCGplayer.</p>' : ''}<div class="prog"><div><b>${own} / ${list.length}</b> owned <span class="note">· ${p.toFixed(0)}% complete</span></div><div class="cost">Cost to finish<b>${priced.length ? money(cost) : '–'}</b>${priced.length < miss.length ? `${priced.length} of ${miss.length} missing priced so far` : ''}</div><div class="bar"><i style="width:${p.toFixed(1)}%"></i></div></div>
-    ${mode === 'pages' ? '' : `<div class="chips" style="margin-bottom:12px">`}${mode === 'pages' ? '' : ['all', 'missing', 'owned'].map(f => `<button class="chip" type="button" data-filter="${f}" aria-pressed="${filter === f}">${f[0].toUpperCase() + f.slice(1)}</button>`).join('') + '</div>'}`;
+    head += `${ms && b.autofill ? '<p class="note" style="margin:-6px 0 12px">New mainline sets are added automatically: every leader, standard + regular alt art, as soon as the set appears on TCGplayer.</p>' : ''}${list.length ? `<div class="prog"><div><b>${own} / ${list.length}</b> owned <span class="note">· ${p.toFixed(0)}% complete</span></div><div class="cost">Cost to finish<b>${priced.length ? money(cost) : '–'}</b>${priced.length < miss.length ? `${priced.length} of ${miss.length} missing priced so far` : ''}</div><div class="bar"><i style="width:${p.toFixed(1)}%"></i></div></div>` : ''}
+    ${mode === 'pages' || !list.length ? '' : `<div class="chips" style="margin-bottom:12px">`}${mode === 'pages' || !list.length ? '' : ['all', 'missing', 'owned'].map(f => `<button class="chip" type="button" data-filter="${f}" aria-pressed="${filter === f}">${f[0].toUpperCase() + f.slice(1)}</button>`).join('') + '</div>'}`;
+  }
+  if (ms) {
     const shown = list.filter(c => filter === 'all' || (filter === 'owned') === !!c.owned), groups = new Map();
     for (const c of shown) { const k = c.set_name || 'Other'; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(c); }
     if (!openSets.size && groups.size) openSets.add([...groups.keys()][0]);
     body = `<div class="grid" style="margin-bottom:18px"><div id="addSlot" style="display:contents"></div></div>` + ([...groups].map(([set, cs]) => { const all = list.filter(c => (c.set_name || 'Other') === set), o = all.filter(c => c.owned).length; return `<details class="setg" data-set="${esc(set)}"${openSets.has(set) ? ' open' : ''}><summary><span>${esc(set)}</span><small>${o}/${all.length} owned</small></summary><div class="grid ms">${openSets.has(set) ? cs.map(c => pocket(c, true)).join('') : ''}</div></details>`; }).join('') || '<p class="empty">Nothing here with this filter.</p>');
   } else {
-    const sorted = [...list].sort((a, b) => String(b.added_at).localeCompare(String(a.added_at)));
+    const sorted = list.filter(c => filter === 'all' || (filter === 'owned') === !!c.owned).sort((a, b) => String(b.added_at).localeCompare(String(a.added_at)));
     body = `<div class="grid"><div id="addSlot" style="display:contents"></div>${sorted.map(c => pocket(c, false)).join('')}</div>`;
   }
   if (mode === 'pages') body = `<div class="grid" style="margin-bottom:18px"><div id="addSlot" style="display:contents"></div></div>` + pagesHTML(b, list);
@@ -177,7 +178,7 @@ function renderReport() {
   const last = market.at(-1)?.d || all.map(x => x.s && x.s.date).filter(Boolean).sort().at(-1);
   $('sDate').textContent = last ? new Date(last + 'T12:00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '–';
   if (latest) { $('repTitle').textContent = 'Report for ' + new Date(latest.d + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' }); $('repSub').textContent = latest.summary || ''; }
-  $('alerts').innerHTML = buys.length ? `<div class="alhead"><span class="note">${buys.length} unowned card${buys.length > 1 ? 's' : ''} flagged · cheapest first</span>${pager('al', buys.length)}</div>` + pageOf('al', buys).map(({ c, s }) => `<div class="alert"><small>${esc(bName(c.binder_id))}</small><b>${esc(c.name)}</b> (${esc(c.number)}${c.version ? ' ' + esc(c.version) : ''}) is at ${money(s.cur)}${c.buy_below != null && s.cur <= c.buy_below ? ', at or under your ' + money(+c.buy_below) : ''}${s.fromHi < 0 ? ', ' + Math.abs(s.fromHi).toFixed(1) + '% under its 30-day high of ' + money(s.hi) : ''}.</div>`).join('') + '' : '<p class="empty">No buy signals right now.</p>';
+  $('alerts').innerHTML = buys.length ? `<div class="alhead"><span class="note">${buys.length} card${buys.length > 1 ? 's' : ''} at or under your buy price · cheapest first</span>${pager('al', buys.length)}</div>` + pageOf('al', buys).map(({ c, s }) => `<div class="alert"><small>${esc(bName(c.binder_id))}</small><b>${esc(c.name)}</b> (${esc(c.number)}${c.version ? ' ' + esc(c.version) : ''}) is at ${money(s.cur)}, at or under your ${money(+c.buy_below)}${s.low != null && s.low < s.cur ? ` (lowest listing ${money(s.low)})` : ''}.${s.fromHi < -0.5 ? `<small class="info">${Math.abs(s.fromHi).toFixed(1)}% under its 30-day high of ${money(s.hi)}</small>` : ''}</div>`).join('') + '' : '<p class="empty">No cards are at or under your buy price right now. Set a buy price on any card with Edit.</p>';
   renderMoves(all);
 }
 // Report lists show 4 at a time.
@@ -191,7 +192,7 @@ function pager(k, n) {
 document.addEventListener('click', e => { const b = e.target.closest('[data-pg]'); if (!b) return; const k = b.dataset.pg; pg[k] = Math.max(0, pg[k] + +b.dataset.d); renderReport(); });
 function renderMoves(all) {
   const key = x => mvMode === 'pct' ? x.s.d1 : x.s.dd1, m = all.filter(x => x.s && x.s.d1 != null && x.s.dd1);
-  const up = m.filter(x => x.s.dd1 > 0).sort((a, b) => key(b) - key(a)), dn = m.filter(x => x.s.dd1 < 0).sort((a, b) => key(a) - key(b));
+  const up = m.filter(x => x.s.dd1 > 0).sort((a, b) => key(b) - key(a)).slice(0, 12), dn = m.filter(x => x.s.dd1 < 0).sort((a, b) => key(a) - key(b)).slice(0, 12);
   const tile = ({ c, s }) => `<div class="mt${s.dd1 < 0 ? ' down' : ''}"><b class="${cls(s.dd1)}">${mvMode === 'pct' ? pct(s.d1) : sd(s.dd1)}</b><span class="mn" title="${esc(c.name)}">${esc(c.name)}</span><span class="note">${esc(c.number)}${c.version ? ' · ' + esc(c.version) : ''}</span><span class="note">${esc(bName(c.binder_id))}</span><span class="mp">${money(s.cur)} <span class="note">${mvMode === 'pct' ? sd(s.dd1) : pct(s.d1)}</span></span></div>`;
   const none = m.length ? null : 'Shows up once cards have two days of prices.';
   $('mvUp').innerHTML = up.length ? pageOf('up', up).map(tile).join('') : `<p class="empty">${none || 'Nothing rose since the last check.'}</p>`;
@@ -320,7 +321,7 @@ async function onCardClick(e) {
     else { e.target.dataset.sure = 1; e.target.textContent = 'Tap again to remove'; }
   }
   if (e.target.matches('[data-edit]')) {
-    pk.querySelector('.act').innerHTML = `<form data-f><input type="number" step="0.01" min="0" placeholder="Buy ≤ $" value="${c.buy_below ?? ''}" aria-label="Buy at or under"><input type="number" min="1" max="90" placeholder="Drop %" value="${c.drop_pct ?? ''}" aria-label="Drop percent"><select aria-label="Binder">${binders.map(x => `<option value="${esc(x.id)}"${x.id === c.binder_id ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select><button class="btn" type="submit">Save</button></form>`;
+    pk.querySelector('.act').innerHTML = `<form data-f><input type="number" step="0.01" min="0" placeholder="Buy ≤ $" value="${c.buy_below ?? ''}" aria-label="Buy at or under"><select aria-label="Binder">${binders.map(x => `<option value="${esc(x.id)}"${x.id === c.binder_id ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select><button class="btn" type="submit">Save</button></form>`;
   }
 }
 $('view').addEventListener('click', onCardClick);
@@ -329,8 +330,8 @@ async function onCardSubmit(e) {
   if (e.target.matches('[data-mvpage]')) { e.preventDefault(); return moveToPage(dlgId, +e.target.querySelector('select').value); }
   if (e.target.matches('[data-rn]')) { e.preventDefault(); const v = e.target.querySelector('input').value.trim(); if (!v) return renderView(); const { error } = await sb.from('binders').update({ name: v }).eq('id', active); if (error) return alertBox(error.message); binders.find(x => x.id === active).name = v; render(); return; }
   if (!e.target.matches('[data-f]')) return; e.preventDefault();
-  const id = e.target.closest('.pk').dataset.id, [b, d] = e.target.querySelectorAll('input'), sel = e.target.querySelector('select');
-  patchCard(id, { buy_below: b.value === '' ? null : +b.value, drop_pct: d.value === '' ? null : +d.value, binder_id: sel.value });
+  const id = e.target.closest('.pk').dataset.id, [b] = e.target.querySelectorAll('input'), sel = e.target.querySelector('select');
+  patchCard(id, { buy_below: b.value === '' ? null : +b.value, binder_id: sel.value });
 }
 $('view').addEventListener('submit', onCardSubmit);
 $('cardDlg').addEventListener('submit', onCardSubmit);
@@ -363,7 +364,7 @@ function stepTo(p, dir, N) {
 function slotHTML(slot, c, b) {
   if (!c) return `<div class="slot empty" data-slot="${slot}"${arranging ? ' aria-label="Empty pocket"' : ''}></div>`;
   const s = stats(c), ms = b.kind === 'masterset';
-  const cl = ['slot', 'full', picked === c.id ? 'picked' : '', s && s.buy ? 'buy' : '', ms && !c.owned ? 'missing' : ''].filter(Boolean).join(' ');
+  const cl = ['slot', 'full', picked === c.id ? 'picked' : '', s && s.buy ? 'buy' : '', !c.owned ? 'missing' : ''].filter(Boolean).join(' ');
   const art = c.product_id ? `<img src="${img(c.product_id)}" data-sm="${img(c.product_id, 'sm')}" alt="" loading="lazy" draggable="false">` : `<span class="noimg">${esc(c.name)}</span>`;
   return `<div class="${cl}" data-slot="${slot}" data-id="${esc(c.id)}"${arranging ? ' draggable="true"' : ''} title="${esc(c.name)} ${esc(c.number || '')} ${esc(c.version || '')}" role="button" tabindex="0">
     ${art}${c.owned ? '<span class="own" aria-label="Owned">✓</span>' : ''}
@@ -571,7 +572,7 @@ function wireForm() {
     if (!selNum || !r) { $('addStatus').textContent = selNum ? 'Pick which version you want.' : 'Pick a card from the suggestions first.'; return; }
     const v = versions[+r.value], b = binders.find(x => x.id === active);
     if (cards.some(c => c.binder_id === active && c.product_id === v.product_id)) { $('addStatus').textContent = 'That exact card is already in ' + b.name + '.'; return; }
-    const row = { binder_id: active, product_id: v.product_id, name: v.base_name, number: v.number, version: v.version, rarity: v.rarity, set_name: v.set_name, buy_below: $('fBuy').value === '' ? null : +$('fBuy').value, drop_pct: $('fDrop').value === '' ? null : +$('fDrop').value, sort: 0 };
+    const row = { binder_id: active, product_id: v.product_id, name: v.base_name, number: v.number, version: v.version, rarity: v.rarity, set_name: v.set_name, buy_below: $('fBuy').value === '' ? null : +$('fBuy').value, sort: 0 };
     const { error } = await sb.from('cards').insert(row);
     if (error) { $('addStatus').textContent = 'Could not save: ' + error.message; return; }
     e.target.reset(); selName = null; clearVers();
@@ -582,7 +583,7 @@ function wireForm() {
 
 $('setForm').addEventListener('submit', async e => {
   e.preventDefault();
-  const row = { id: 1, default_drop_pct: +$('dDrop').value || 15, move_pct: +$('dMove').value || 5 };
+  const row = { id: 1, default_drop_pct: settings.default_drop_pct ?? 15, move_pct: +$('dMove').value || 5 };
   const { error } = await sb.from('settings').upsert(row); $('setStatus').textContent = error ? error.message : 'Saved.';
   if (!error) { settings = row; render(); }
 });
