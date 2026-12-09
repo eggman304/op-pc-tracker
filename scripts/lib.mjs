@@ -80,7 +80,8 @@ export function splitName(name) {
   // "Krieg (OP15-001) (Alternate Art)" in newer ones. Those aren't art styles, so they're dropped.
   const isNumber = t => /^\d{1,3}$/.test(t) || /^[A-Z]{1,4}\d{0,2}-\d{2,3}[A-Z]?$/i.test(t);
   const tags = [...String(name).matchAll(/\(([^)]+)\)/g)].map(m => m[1].trim()).filter(t => !isNumber(t));
-  const base = String(name).replace(/\s*\(.*$/, '').trim();
+  // Some names also carry the number after a dash: "Jinbe - OP14-040".
+  const base = String(name).replace(/\s*\(.*$/, '').replace(/\s+-\s+[A-Z]{1,4}\d{0,2}-\d{2,3}[A-Z]?$/i, '').trim();
   return { base, tags, version: tags.length ? tags.join(' · ') : 'Standard' };
 }
 

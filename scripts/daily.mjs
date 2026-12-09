@@ -1,6 +1,7 @@
 // Daily job: refresh the card catalog, save today's prices, update the market index,
 // add new mainline sets to masterset binders, write the report and push it to ntfy.
 // Runs on GitHub Actions (see .github/workflows/daily.yml).
+import { buildPush } from './report.mjs';
 import {
   TCG, MAINLINE, db, getJSON, ext, splitName, setLabel, setOrder, pickPrices,
   writeSnapshot, readSnapshot, snapshotDates, marketRow, fillHistory, fetchAll, round, preflight, supaError,
@@ -117,6 +118,10 @@ async function main() {
 
   // 4. Prices for tracked cards: today's row, plus history from snapshots for newly added cards.
   const cards = await fetchAll(() => sb.from('cards').select('*').order('sort'));
+  for (const c of cards) {
+    const clean = String(c.name).replace(/\s+-\s+[A-Z]{1,4}\d{0,2}-\d{2,3}[A-Z]?$/i, '').trim();
+    if (clean && clean !== c.name) { const { error } = await sb.from('cards').update({ name: clean }).eq('id', c.id); if (!error) c.name = clean; }
+  }
   const tracked = [...new Set(cards.map(c => c.product_id).filter(Boolean))];
   const today = tracked.filter(id => snap[id]).map(id => ({ product_id: id, d, market: snap[id][0], low: snap[id][1] }));
   for (let i = 0; i < today.length; i += 1000) {
@@ -175,13 +180,12 @@ async function main() {
   const quiet = cards.length - buys.length - moves.length;
   if (quiet > 0) lines.push(`${quiet} other cards steady.`);
 
-  const summary = buys.length
-    ? `${buys.length} buy signal${buys.length > 1 ? 's' : ''}${moves[0] ? ` · biggest move ${moves[0].c.name} ${pct(moves[0].s.d1)}` : ''}`
-    : moves[0] ? `No buy signals · biggest move ${moves[0].c.name} ${moves[0].c.number} ${pct(moves[0].s.d1)}` : 'No buy signals · a quiet day';
+  const push = buildPush(cards.map(c => ({ c, s: stats(H.get(c.product_id) || [], c, dropDefault) })), binders);
+  const summary = push.summary.replace(/\.$/, '');
   const body = {
     buys: buys.map(({ c, s }) => ({ id: c.id, name: c.name, number: c.number, version: c.version, binder: bName[c.binder_id], price: s.cur, low: s.low })),
     moves: moves.map(({ c, s }) => ({ id: c.id, name: c.name, number: c.number, d1: round(s.d1), dd1: round(s.dd1), price: s.cur })),
-    newSets, masterset: ms, market: mkt, lines,
+    newSets, masterset: ms, market: mkt, lines, push: push.lines, bucketMoves: push.buckets,
     run_day: runDay, scheduled_day: process.env.EVENT === 'schedule' ? runDay : undefined,
   };
   { const { error } = await sb.from('reports').upsert({ d, summary: `${summary}.`, body }); if (error) throw error; }
@@ -190,16 +194,16 @@ async function main() {
     const r = await fetch(`https://ntfy.sh/${encodeURIComponent(TOPIC)}`, {
       method: 'POST',
       headers: {
-        Title: ascii(`One Piece tracker: ${summary}`),
+        Title: ascii(push.title),
         Tags: buys.length ? 'moneybag' : 'chart_with_upwards_trend',
         Priority: buys.length ? '4' : '3',
         Click: SITE,
       },
-      body: lines.join('\n').slice(0, 3900) || 'No changes today.',
+      body: push.lines.join('\n').slice(0, 3900),
     });
     console.log('ntfy', r.status);
   } else console.log('NTFY_TOPIC not set; skipping push');
-  console.log(lines.join('\n'));
+  console.log(push.lines.join('\n'));
 }
 
 function stats(h, c, dropDefault) {
@@ -212,7 +216,7 @@ function stats(h, c, dropDefault) {
   const hi = Math.max(...win.map(P));
   const fromHi = hi ? (cur - hi) / hi * 100 : null;
   const buy = !c.owned && c.buy_below != null && cur <= Number(c.buy_below); // price-only buy signal
-  return { cur, low: last.low, d1: prev ? (cur - prev) / prev * 100 : null, dd1: prev != null ? cur - prev : null, fromHi, buy };
+  return { cur, prev, low: last.low, d1: prev ? (cur - prev) / prev * 100 : null, dd1: prev != null ? cur - prev : null, fromHi, buy };
 }
 
 function marketSummary(rows, today) {
