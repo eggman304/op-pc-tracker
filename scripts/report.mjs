@@ -19,8 +19,9 @@ export const bucketOf = p => BUCKETS.findIndex(b => p >= b.lo && p < b.hi);
 
 const plural = (k, one, many) => (k === 1 ? one : many);
 
-// rows: [{ c: card row, s: stats or null }]; s has cur (today), prev (previous check) and buy.
+// rows: [{ c: card row, s: stats or null }]; cards marked owned are skipped; s has cur (today), prev (previous check) and buy.
 export function buildPush(rows, binders) {
+  rows = rows.filter(r => !r.c.owned); // owned cards are left out of the notification entirely
   const order = new Map(binders.map((b, i) => [b.id, i]));
   const nameOf = id => binders.find(b => b.id === id)?.name || 'Other';
   const byBinder = list => {
