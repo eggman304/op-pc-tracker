@@ -6,7 +6,17 @@
 create extension if not exists pg_cron;
 create extension if not exists pg_net;
 
-select vault.create_secret('PASTE_GITHUB_TOKEN_HERE', 'github_dispatch_token', 'Starts the daily price check workflow');
+-- Saves the token, or replaces it if one was saved before (safe to run again).
+do $$
+declare sid uuid;
+begin
+  select id into sid from vault.secrets where name = 'github_dispatch_token';
+  if sid is null then
+    perform vault.create_secret('PASTE_GITHUB_TOKEN_HERE', 'github_dispatch_token', 'Starts the daily price check workflow');
+  else
+    perform vault.update_secret(sid, 'PASTE_GITHUB_TOKEN_HERE');
+  end if;
+end $$;
 
 select cron.schedule('op-daily-report', '41 11 * * *', $job$
   select net.http_post(
@@ -19,3 +29,5 @@ select cron.schedule('op-daily-report', '41 11 * * *', $job$
     body    := '{"ref":"main","inputs":{"auto":"true"}}'::jsonb
   );
 $job$);
+
+select jobname, schedule, active from cron.job;
