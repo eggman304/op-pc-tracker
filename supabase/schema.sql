@@ -112,7 +112,8 @@ end $$;
 
 -- ---------- binder pages ----------
 alter table cards   add column if not exists slot  int;   -- position in the binder: page = slot / 9, pocket = slot % 9
-alter table binders add column if not exists pages int;   -- page count you chose (the site keeps it even and at least 2)
+alter table binders add column if not exists pages int;
+alter table binders add column if not exists layout jsonb;   -- display case size, e.g. {"rows": 3, "cols": 4}   -- page count you chose (the site keeps it even and at least 2)
 
 create or replace function set_slots(ids uuid[], slots int[])
 returns void language sql as $$

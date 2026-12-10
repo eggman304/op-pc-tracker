@@ -145,7 +145,7 @@ function renderView() {
   const b = binders.find(x => x.id === active);
   if (!b) { v.innerHTML = '<p class="empty">No binders yet. Create one above.</p>'; return; }
   const list = cards.filter(c => c.binder_id === b.id), ms = b.kind === 'masterset', mode = viewMode(b);
-  const modes = `<div class="rg seg" role="group" aria-label="View">${[['pages', 'Binder pages'], ['grid', 'Grid']].map(([m, l]) => `<button type="button" data-mode="${m}" aria-pressed="${mode === m}">${l}</button>`).join('')}</div>`;
+  const modes = `<div class="rg seg" role="group" aria-label="View">${(b.kind === 'case' ? [['case', 'Display case'], ['grid', 'Grid']] : [['pages', 'Binder pages'], ['grid', 'Grid']]).map(([m, l]) => `<button type="button" data-mode="${m}" aria-pressed="${mode === m}">${l}</button>`).join('')}</div>`;
   let head = `<div class="bhead"><div><h2>${esc(b.name)}</h2><div class="kind">${esc(KIND[b.kind] || 'Binder')} · ${list.length} card${list.length === 1 ? '' : 's'}</div></div><div class="bact">${modes}<button class="btn" type="button" data-rename>Rename</button><button class="btn" type="button" data-bdel>${list.length ? 'Delete…' : 'Delete'}</button></div></div>`;
   let body = '';
   {
@@ -164,6 +164,7 @@ function renderView() {
     body = `<div class="grid"><div id="addSlot" style="display:contents"></div>${sorted.map(c => pocket(c, false)).join('')}</div>`;
   }
   if (mode === 'pages') body = `<div class="grid" style="margin-bottom:18px"><div id="addSlot" style="display:contents"></div></div>` + pagesHTML(b, list);
+  if (mode === 'case') body = `<div class="grid" style="margin-bottom:18px"><div id="addSlot" style="display:contents"></div></div>` + caseHTML(b, list);
   v.innerHTML = head + body;
   const slot = $('addSlot');
   if (keep) slot.replaceWith(keep); else { slot.replaceWith($('addTpl').content.cloneNode(true)); wireForm(); }
@@ -342,7 +343,7 @@ const DEFAULT_PAGES = 20;                 // first page + 18 middle pages + last
 let arranging = false, picked = null, turning = false, dlgId = null;
 const narrow = () => matchMedia('(max-width: 760px)').matches;
 const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
-function viewMode(b) { return store.get('opt-mode-' + b.id) || (b.kind === 'binder' ? 'pages' : 'grid'); }
+function viewMode(b) { const m = store.get('opt-mode-' + b.id), ok = b.kind === 'case' ? ['case', 'grid'] : ['pages', 'grid']; return ok.includes(m) ? m : b.kind === 'binder' ? 'pages' : b.kind === 'case' ? 'case' : 'grid'; }
 function layoutOf(b, list) {
   const placed = new Map(), rest = [];
   const ordered = [...list].sort((x, y) => (x.sort ?? 0) - (y.sort ?? 0) || String(x.added_at).localeCompare(String(y.added_at)));
@@ -467,9 +468,54 @@ async function moveToPage(id, page) {
   const pos = new Map(); for (const [s, x] of L.placed) pos.set(x.id, s); pos.set(id, target);
   if (await saveSlots(pos)) { pagePos.set(b.id, page); $('cardDlg').close(); renderView(); }
 }
+// ---------- display case: a lit glass cabinet with shelves of cards on stands ----------
+const CASE_DEFAULT = { rows: 3, cols: 4 }; // a common countertop case; change it with the shelf buttons
+function caseSize(b) { const l = b.layout || {}; return { rows: Math.min(8, Math.max(1, +l.rows || CASE_DEFAULT.rows)), cols: Math.min(8, Math.max(2, +l.cols || CASE_DEFAULT.cols)) }; }
+function caseHTML(b, list) {
+  const { rows, cols } = caseSize(b), cap = rows * cols, L = layoutOf(b, list);
+  const extra = [...L.placed].filter(([s]) => s >= cap).sort((x, y) => x[0] - y[0]);
+  let shelves = '';
+  for (let r = 0; r < rows; r++) {
+    let cells = ''; for (let k = 0; k < cols; k++) { const slot = r * cols + k; cells += `<div class="stand">${slotHTML(slot, L.placed.get(slot), b)}</div>`; }
+    shelves += `<div class="shelf" style="--cols:${cols}">${cells}<div class="ledge" aria-hidden="true"></div></div>`;
+  }
+  const btn = (k, d, label, off) => `<button class="btn sq" type="button" data-case="${k}" data-d="${d}" ${off ? 'disabled' : ''} aria-label="${label}">${d > 0 ? '+' : '−'}</button>`;
+  return `<div class="btool">
+      <span class="ctl">Shelves ${btn('rows', -1, 'Remove a shelf', rows <= 1)}<b>${rows}</b>${btn('rows', 1, 'Add a shelf', rows >= 8)}</span>
+      <span class="ctl">Cards per shelf ${btn('cols', -1, 'Fewer cards per shelf', cols <= 2)}<b>${cols}</b>${btn('cols', 1, 'More cards per shelf', cols >= 8)}</span>
+      <span class="note">${Math.min(list.length, cap)} of ${cap} spots filled</span>
+      <span class="sp"></span>
+      <button class="btn ${arranging ? 'on' : ''}" type="button" data-arrange aria-pressed="${arranging}">${arranging ? 'Done arranging' : 'Arrange cards'}</button>
+    </div>
+    ${arranging ? `<p class="arrhint">${picked ? 'Now tap the spot to put it in. The card there swaps places. Tap it again to cancel.' : 'Tap a card to pick it up' + (narrow() ? '.' : ', or drag it to another spot.')}</p>` : ''}
+    <div class="casewrap"><div class="case${arranging ? ' arranging' : ''}" style="--cols:${cols}">
+      <div class="case-top" aria-hidden="true"><span class="led"></span></div>
+      <div class="shelves">${shelves}</div>
+      <div class="glass" aria-hidden="true"></div>
+      <div class="case-base" aria-hidden="true"><span>${esc(b.name)}</span></div>
+    </div></div>
+    ${extra.length ? `<div class="tray"><p class="note">${extra.length} card${extra.length > 1 ? 's don’t' : ' doesn’t'} fit in the case. Add a shelf, or use Arrange to swap ${extra.length > 1 ? 'them' : 'it'} in.</p><div class="trayrow">${extra.map(([s, c]) => `<div class="stand">${slotHTML(s, c, b)}</div>`).join('')}</div></div>` : ''}`;
+}
+async function resizeCase(k, d) {
+  const b = binders.find(x => x.id === active), cur = caseSize(b), next = { ...cur, [k]: cur[k] + d };
+  next.rows = Math.min(8, Math.max(1, next.rows)); next.cols = Math.min(8, Math.max(2, next.cols));
+  if (k === 'cols') {
+    // keep each card on the same shelf and position when the width changes
+    const list = cards.filter(c => c.binder_id === b.id), L = layoutOf(b, list), pos = new Map();
+    for (const [s, c] of L.placed) { const r = Math.floor(s / cur.cols), col = s % cur.cols; pos.set(c.id, s < cur.rows * cur.cols && col < next.cols ? r * next.cols + col : null); }
+    let free = 0; const taken = new Set([...pos.values()].filter(v => v != null));
+    for (const [id, v] of pos) if (v == null) { while (taken.has(free)) free++; pos.set(id, free); taken.add(free); }
+    if (!(await saveSlots(pos))) return;
+  }
+  const { error } = await sb.from('binders').update({ layout: next }).eq('id', b.id);
+  if (error) return alertBox(/layout/.test(error.message) ? 'Run supabase/migrations/004_display_case.sql in the Supabase SQL Editor once, then try again.' : error.message);
+  b.layout = next; renderView();
+}
+
 function pagesClick(e) {
   const mo = e.target.closest('[data-mode]'); if (mo) { store.set('opt-mode-' + active, mo.dataset.mode); arranging = false; picked = null; renderView(); return true; }
   const tn = e.target.closest('[data-turn]'); if (tn) { turn(+tn.dataset.turn); return true; }
+  const cz = e.target.closest('[data-case]'); if (cz) { resizeCase(cz.dataset.case, +cz.dataset.d); return true; }
   if (e.target.closest('[data-arrange]')) { arranging = !arranging; picked = null; renderView(); return true; }
   if (e.target.closest('[data-addsheet]')) { addSheet(1); return true; }
   if (e.target.closest('[data-rmsheet]')) { addSheet(-1); return true; }

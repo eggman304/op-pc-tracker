@@ -271,3 +271,38 @@ footer a{color:var(--muted)}
 .alert small.info{display:block;margin-top:4px;color:var(--muted);font-size:12px}
 .row2.one{grid-template-columns:minmax(0,1fr)}
 .row2.one .note{font-size:12px}
+/* ---------- display case ---------- */
+.btool .ctl{display:inline-flex;align-items:center;gap:6px;font-size:14px;color:var(--muted)}
+.btool .ctl b{color:var(--ink);min-width:16px;text-align:center;font:700 16px Outfit,sans-serif}
+.btn.sq{min-width:32px;justify-content:center;padding:4px 0;font-size:16px}
+.btn.sq[disabled]{opacity:.3;cursor:default}
+.casewrap{padding:6px 0 10px;overflow-x:auto}
+.case{position:relative;max-width:min(100%,calc(var(--cols) * 170px + 80px));margin:0 auto;border-radius:16px;padding:0 16px;
+  background:linear-gradient(180deg,#2a2232,#1c1622);border:1px solid #514360;
+  box-shadow:0 24px 60px rgba(0,0,0,.55),inset 0 0 0 4px #251d2d,inset 0 0 0 5px rgba(255,255,255,.06)}
+.case-top{height:22px;margin:0 -16px;border-radius:15px 15px 0 0;background:linear-gradient(180deg,#3b3045,#2a2232);position:relative}
+.case-top .led{position:absolute;left:10%;right:10%;bottom:4px;height:3px;border-radius:3px;background:linear-gradient(90deg,var(--lav),var(--pink),var(--lav));box-shadow:0 0 12px 2px color-mix(in srgb,var(--pink) 60%,transparent),0 6px 40px 10px color-mix(in srgb,var(--pink) 18%,transparent)}
+.shelves{position:relative;padding:18px 6px 8px;border-radius:4px;
+  background:radial-gradient(120% 70% at 50% 0%,color-mix(in srgb,var(--pink) 16%,transparent),transparent 60%),linear-gradient(180deg,#2b1f37,#1e1628);
+  box-shadow:inset 0 10px 30px rgba(0,0,0,.45),inset 0 0 0 1px rgba(255,255,255,.05)}
+.shelf{position:relative;display:grid;grid-template-columns:repeat(var(--cols),minmax(0,1fr));gap:clamp(8px,1.6vw,18px);padding:0 clamp(6px,1.5vw,16px) 22px;margin-bottom:18px;align-items:end}
+.shelf:last-child{margin-bottom:6px}
+.ledge{position:absolute;left:0;right:0;bottom:6px;height:12px;border-radius:2px;pointer-events:none;
+  background:linear-gradient(180deg,rgba(255,255,255,.28),rgba(201,184,255,.10) 30%,rgba(255,255,255,.04));
+  box-shadow:0 1px 0 rgba(255,255,255,.35) inset,0 8px 16px rgba(0,0,0,.45)}
+.stand{position:relative;z-index:1;padding-bottom:6px}
+.stand::after{content:'';position:absolute;left:18%;right:18%;bottom:0;height:9px;border-radius:2px 2px 1px 1px;pointer-events:none;
+  background:linear-gradient(180deg,rgba(255,255,255,.35),rgba(255,255,255,.08));clip-path:polygon(14% 0,86% 0,100% 100%,0 100%);opacity:.8}
+.case .slot,.tray .slot{border-radius:5px;transform:perspective(600px) rotateX(4deg);transform-origin:bottom center;box-shadow:0 10px 18px rgba(0,0,0,.5),inset 0 0 0 1px rgba(255,255,255,.1)}
+.case .slot.empty{background:transparent;box-shadow:inset 0 0 0 1px rgba(255,255,255,.06);transform:none}
+.case .slot.picked{transform:perspective(600px) rotateX(0) translateY(-6px) scale(1.04)}
+.case.arranging .slot.empty{box-shadow:inset 0 0 0 1.5px rgba(201,184,255,.4);background:repeating-linear-gradient(135deg,rgba(201,184,255,.06) 0 8px,transparent 8px 16px)}
+.glass{position:absolute;inset:22px 16px 30px;pointer-events:none;border-radius:4px;
+  background:linear-gradient(115deg,rgba(255,255,255,.11) 0%,rgba(255,255,255,.02) 18%,transparent 30%,transparent 62%,rgba(255,255,255,.06) 70%,transparent 78%),
+             linear-gradient(180deg,rgba(255,255,255,.04),transparent 30%);
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.12)}
+.case-base{height:30px;margin:0 -16px;border-radius:0 0 15px 15px;background:linear-gradient(180deg,#2f2638,#1d1724);display:flex;align-items:center;justify-content:center}
+.case-base span{font:600 11px Inter,sans-serif;letter-spacing:.04em;color:#9e8fae;padding:2px 10px;border-radius:3px;background:linear-gradient(180deg,#3a3044,#2a2232);box-shadow:inset 0 1px 0 rgba(255,255,255,.08)}
+.tray{margin-top:14px;padding:12px;border:1px dashed #4a3c58;border-radius:14px}
+.trayrow{display:grid;grid-template-columns:repeat(auto-fill,minmax(90px,1fr));gap:10px;margin-top:8px}
+@media(max-width:760px){.case{padding:0 8px}.case-top,.case-base{margin:0 -8px}.glass{inset:22px 8px 30px}.shelves{padding:14px 2px 6px}.shelf{padding:0 4px 18px;margin-bottom:12px}.btool .ctl{font-size:13px}}
