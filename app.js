@@ -44,6 +44,7 @@ async function start(session) {
   $('who').innerHTML = `Signed in as ${esc(session.user.email)} · <button type="button" id="signOut">Sign out</button>`;
   $('signOut').onclick = async () => { await sb.auth.signOut(); location.reload(); };
   await loadAll();
+  window.dispatchEvent(new Event('opt:ready'));
 }
 
 async function fetchAll(build, page = 1000) {
@@ -214,6 +215,7 @@ function niceTicks(mn, mx, n) { const span = mx - mn || mx || 1, s0 = span / n, 
 const short$ = v => v >= 1e6 ? '$' + (v / 1e6).toFixed(v >= 1e7 ? 0 : 1) + 'M' : v >= 1e4 ? '$' + (v / 1e3).toFixed(0) + 'k' : v >= 1e3 ? '$' + (v / 1e3).toFixed(1) + 'k' : '$' + Math.round(v);
 function drawMV() {
   const fig = $('mvFig'), svg = $('mvSvg'), empty = $('mvEmpty');
+  if (!fig.clientWidth) return; // hidden (Browse page open)
   $('mvScope').innerHTML = [['market', 'Whole market'], ['mine', 'My cards'], ['owned', 'Owned']].map(([k, l]) => `<button class="chip" type="button" data-scope="${k}" aria-pressed="${mvScope === k}">${l}</button>`).join('');
   $('mvRange').innerHTML = [[91, '3M'], [365, '1Y'], [10000, 'All']].map(([n, l]) => `<button type="button" data-days="${n}" aria-pressed="${mvDays === n}">${l}</button>`).join('');
   let ser;
@@ -634,5 +636,10 @@ $('setForm').addEventListener('submit', async e => {
   if (!error) { settings = row; render(); }
 });
 
+// Shared with browse.js (the Browse page).
+window.OPT = {
+  get sb() { return sb; }, get cards() { return cards; }, get binders() { return binders; },
+  reloadCards, img, esc, money, store, KIND, tcgUrl,
+};
 boot();
 }

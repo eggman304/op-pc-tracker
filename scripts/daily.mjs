@@ -47,12 +47,17 @@ async function main() {
       if (!number) continue; // sealed product, not a single
       const { base, version, tags } = splitName(p.name);
       const rarity = ext(p, 'Rarity');
+      const pr = pp.get(p.productId);
       catalog.push({
         product_id: p.productId, group_id: g.groupId, set_code: g.abbreviation, set_name: setLabel(g),
         name: p.name, base_name: base, version, number, rarity,
         presale: !!p.presaleInfo?.isPresale, updated_at: new Date().toISOString(),
+        // Browse-page details (migration 005)
+        color: ext(p, 'Color'), card_type: ext(p, 'CardType'), cost: int(ext(p, 'Cost')), power: int(ext(p, 'Power')),
+        counter: int(ext(p, 'Counterplus')), life: int(ext(p, 'Life')), attribute: ext(p, 'Attribute'), subtypes: ext(p, 'Subtypes'),
+        description: plain(ext(p, 'Description')), market: pr?.market ?? null, low: pr?.low ?? null,
+        set_published: g.publishedOn ? String(g.publishedOn).slice(0, 10) : null,
       });
-      const pr = pp.get(p.productId);
       if (pr && (pr.market != null || pr.low != null)) snap[p.productId] = [pr.market, pr.low];
       if (rarity === 'L' && MAINLINE.test(g.abbreviation || '')) {
         if (!leadersByGroup.has(g.groupId)) leadersByGroup.set(g.groupId, { g, list: [] });
@@ -63,8 +68,16 @@ async function main() {
   console.log(`Catalog: ${catalog.length} singles in ${groups.length} sets; ${Object.keys(snap).length} priced`);
   if (DRY) return console.log('DRY_RUN: stopping before writes');
 
+  const EXTRA = ['color', 'card_type', 'cost', 'power', 'counter', 'life', 'attribute', 'subtypes', 'description', 'market', 'low', 'set_published'];
+  let withExtra = true;
   for (let i = 0; i < catalog.length; i += 500) {
-    const res = await sb.from('catalog').upsert(catalog.slice(i, i + 500));
+    let chunk = catalog.slice(i, i + 500);
+    if (!withExtra) chunk = chunk.map(r => Object.fromEntries(Object.entries(r).filter(([k]) => !EXTRA.includes(k))));
+    let res = await sb.from('catalog').upsert(chunk);
+    if (res.error && withExtra && (res.error.code === 'PGRST204' || /column/i.test(res.error.message))) {
+      console.log('Browse columns missing (run supabase/migrations/005_browse.sql); saving the catalog without them.');
+      withExtra = false; i -= 500; continue;
+    }
     if (res.error) throw supaError(res, 'saving the card catalog');
   }
   writeSnapshot(d, snap);
@@ -236,6 +249,9 @@ function marketSummary(rows, today) {
   return { value: v, d1, breadth, vsAvg90: vsAvg, line: parts.join(' · ') };
 }
 
+const int = v => { const n = parseInt(String(v ?? '').replace(/[^\d-]/g, ''), 10); return Number.isFinite(n) ? n : null; };
+// TCGplayer card text has <br>/<strong> tags; keep it as plain text with line breaks.
+const plain = v => v == null ? null : String(v).replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/\n{3,}/g, '\n\n').trim();
 const ascii = s => s.normalize('NFKD').replace(/[^\x20-\x7E]/g, '');
 
 main().catch(e => { console.error(e?.message || e); if (e && !(e instanceof Error)) console.error(JSON.stringify(e)); process.exit(1); });

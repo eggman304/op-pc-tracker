@@ -33,6 +33,12 @@
 </header>
 
 <main id="app" hidden>
+  <nav class="band navbar" aria-label="Pages"><div class="wrap"><div class="rg seg big" role="tablist">
+    <button type="button" role="tab" data-page="collection" aria-selected="true">My collection</button>
+    <button type="button" role="tab" data-page="browse" aria-selected="false">Browse cards</button>
+  </div></div></nav>
+
+  <div id="collection">
   <section class="band mv">
     <div class="wrap">
       <div class="mvhead">
@@ -90,6 +96,34 @@
       </form>
     </div>
   </section>
+  </div>
+
+  <section class="band" id="browse" hidden>
+    <div class="wrap">
+      <div class="brhead">
+        <div><h2>Browse cards</h2><p class="sub" id="brSub">Every One Piece single on TCGplayer, with today's prices.</p></div>
+      </div>
+      <form id="brForm" class="brsearch" autocomplete="off" role="search">
+        <input id="brQ" type="search" placeholder="Search name, card number, trait or card text…" aria-label="Search cards">
+        <select id="brSort" aria-label="Sort">
+          <option value="price_desc">Price: high to low</option>
+          <option value="price_asc">Price: low to high</option>
+          <option value="name">Name A–Z</option>
+          <option value="number">Card number</option>
+          <option value="newest">Newest set first</option>
+        </select>
+        <button type="button" class="btn" id="brFilterBtn" aria-expanded="false" aria-controls="brFilters">Filters</button>
+      </form>
+      <div class="brlayout">
+        <aside id="brFilters" class="brf" aria-label="Filters"></aside>
+        <div class="brmain">
+          <div class="brbar"><span id="brCount" class="note"></span><div id="brActive" class="chips"></div></div>
+          <div class="brgrid" id="brGrid"></div>
+          <div id="brMore" class="brmore"></div>
+        </div>
+      </div>
+    </div>
+  </section>
 </main>
 
 <section class="band" id="login" hidden>
@@ -110,6 +144,7 @@
   <span id="who"></span>
 </div></footer>
 
+<dialog id="brDlg" class="dlg wide" aria-label="Card"><button type="button" class="dlgx" aria-label="Close">×</button><div id="brDlgBody"></div></dialog>
 <dialog id="cardDlg" class="dlg" aria-label="Card details"><button type="button" class="dlgx" aria-label="Close">×</button><div id="dlgBody"></div></dialog>
 
 <template id="addTpl">
@@ -131,5 +166,6 @@
 <script src="config.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.1/dist/umd/supabase.js"></script>
 <script src="app.js"></script>
+<script src="browse.js"></script>
 </body>
 </html>
