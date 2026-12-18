@@ -203,7 +203,8 @@ async function main() {
   };
   { const { error } = await sb.from('reports').upsert({ d, summary: `${summary}.`, body }); if (error) throw error; }
 
-  if (TOPIC) {
+  if (process.env.QUIET === '1') console.log('Quiet run: no notification sent.');
+  else if (TOPIC) {
     const r = await fetch(`https://ntfy.sh/${encodeURIComponent(TOPIC)}`, {
       method: 'POST',
       headers: {
