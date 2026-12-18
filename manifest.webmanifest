@@ -1,0 +1,15 @@
+{
+  "name": "One Piece PC Tracker",
+  "short_name": "OP Tracker",
+  "description": "Binders, display cases and leader masterset with daily TCGplayer prices.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#16121b",
+  "theme_color": "#16121b",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icon-512-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
