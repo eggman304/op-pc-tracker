@@ -43,7 +43,7 @@ async function start() {
   ready = true;
   $('brQ').value = state.q; $('brSort').value = state.sort;
   const { data, error } = await O().sb.rpc('catalog_facets');
-  if (error || !data) { $('brGrid').innerHTML = `<p class="empty">Browse needs a one-time database update: run <b>supabase/migrations/005_browse.sql</b> in the Supabase SQL Editor, then reload.</p>`; ready = false; return; }
+  if (error || !data) { needsSetup(); ready = false; return; }
   facets = data;
   if (!facets.types?.length) $('brSub').textContent = 'Card details fill in after the next daily price check. Name and set search work now.';
   renderFilters(); search(true);
@@ -163,14 +163,19 @@ function buildQuery() {
   else if (s === 'newest') q = q.order('set_published', { ascending: false, nullsFirst: false }).order('number');
   return q.order('product_id');
 }
+function needsSetup() {
+  $('brCount').textContent = '';
+  $('brGrid').innerHTML = `<p class="empty setup">Browse needs a one-time database update. In Supabase, open <b>SQL Editor → New query</b>, paste the contents of <b>supabase/migrations/005_browse.sql</b> from your GitHub repo, click <b>Run</b>, then reload this page.</p>`;
+}
 async function search(reset) {
+  if (!facets) return needsSetup();
   if (reset) { page = 0; rows = []; }
   const my = ++seq;
   if (reset) $('brGrid').innerHTML = '<p class="empty">Searching…</p>';
   $('brMore').innerHTML = '';
   const { data, error, count } = await buildQuery().range(page * PER, page * PER + PER - 1);
   if (my !== seq) return;
-  if (error) { $('brGrid').innerHTML = `<p class="empty">Search failed: ${esc(error.message)}</p>`; return; }
+  if (error) { if (error.code === '42703' || /does not exist|schema cache/i.test(error.message)) return needsSetup(); $('brGrid').innerHTML = `<p class="empty">Search failed: ${esc(error.message)}</p>`; return; }
   rows = rows.concat(data); total = count ?? rows.length;
   $('brCount').textContent = total ? `${total.toLocaleString()} card${total === 1 ? '' : 's'}` : '';
   renderGrid();
