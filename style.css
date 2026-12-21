@@ -383,3 +383,26 @@ footer a{color:var(--muted)}
   .bdimg{max-width:260px;margin:0 auto}
   .bdadd{grid-template-columns:minmax(0,1fr)}
 }
+/* ---------- select several cards ---------- */
+.selbar{position:sticky;top:8px;z-index:30;display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 14px;padding:10px 12px;border-radius:14px;background:color-mix(in srgb,var(--lav) 16%,var(--band));border:1px solid var(--lav);box-shadow:0 10px 30px rgba(0,0,0,.45)}
+.selbar b{font:700 16px Outfit,sans-serif}
+.selbar .sp{flex:1}
+.selbar .btn[disabled],.selbar select[disabled]{opacity:.4;cursor:default}
+.selmove{flex-direction:row!important;align-items:center;gap:6px!important;font-size:13px!important}
+.selmove select{font-size:14px;padding:6px 8px}
+.btn.danger{border-color:#ff8fa8;color:#ffb3c4}
+.btn.danger:hover{background:#ff8fa8;color:#2b1424;border-color:#ff8fa8}
+.btn.danger[disabled]{opacity:.4;background:transparent;color:#ffb3c4;cursor:default}
+.pk.selecting{cursor:pointer}
+.pk.selecting .act{pointer-events:none;opacity:.45}
+.pk.sel{border-color:var(--lav);box-shadow:0 0 0 3px color-mix(in srgb,var(--lav) 55%,transparent)}
+.pk.selecting::before,.slot.selecting::before{content:'';position:absolute;z-index:5;top:10px;left:10px;width:22px;height:22px;border-radius:7px;border:2px solid rgba(255,255,255,.75);background:rgba(18,12,22,.6)}
+.slot.selecting::before{top:5px;left:5px;width:18px;height:18px;border-radius:5px}
+.pk.sel::before,.slot.sel::before{background:var(--lav);border-color:var(--lav);background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-7' fill='none' stroke='%231d1533' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");background-size:80%;background-position:center;background-repeat:no-repeat}
+.slot.sel{box-shadow:0 0 0 3px var(--lav)!important}
+/* ---------- confirm dialog ---------- */
+.dlg.cf{max-width:min(460px,calc(100vw - 32px))}
+#cfBody{background:var(--band);border:1px solid #ff8fa8;border-radius:16px;padding:20px;box-shadow:0 20px 60px rgba(0,0,0,.6);display:flex;flex-direction:column;gap:10px}
+#cfBody h3{font:800 22px Outfit,sans-serif;margin:0;color:#ffb3c4}
+#cfBody p{margin:0}
+.cfact{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;margin-top:6px}

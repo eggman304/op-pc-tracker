@@ -122,7 +122,7 @@ function pocket(c, ms) {
   const tag = c.owned ? '<span class="tag own">Owned</span>' : !c.product_id ? '<span class="tag warn">Needs a listing</span>' : s && s.buy ? '<span class="tag">Buy signal</span>' : '';
   const rule = c.owned ? '' : c.buy_below != null ? 'Buy at or under ' + money(+c.buy_below) : 'No buy price set';
   const art = c.product_id ? `<img src="${img(c.product_id)}" data-sm="${img(c.product_id, 'sm')}" alt="${esc(c.name)} ${esc(c.version || '')}" loading="lazy">` : `<div class="noimg">No image</div>`;
-  return `<article class="pk${s && s.buy ? ' buy' : ''}${c.owned ? ' owned' : ''}" data-id="${esc(c.id)}">${tag}
+  return `<article class="pk${s && s.buy ? ' buy' : ''}${c.owned ? ' owned' : ''}${selecting && selected.has(c.id) ? ' sel' : ''}${selecting ? ' selecting' : ''}" data-id="${esc(c.id)}">${tag}
     <div class="sleeve">${art}</div>
     <div class="num">${esc(c.number || '')}${c.rarity && c.rarity !== c.number ? ' · ' + esc(c.rarity) : ''}</div><h3>${esc(c.name)}</h3>
     <div class="ver">${esc([c.version, ms ? '' : c.set_name].filter(Boolean).join(' · '))}</div>
@@ -147,7 +147,7 @@ function renderView() {
   if (!b) { v.innerHTML = '<p class="empty">No binders yet. Create one above.</p>'; return; }
   const list = cards.filter(c => c.binder_id === b.id), ms = b.kind === 'masterset', mode = viewMode(b);
   const modes = `<div class="rg seg" role="group" aria-label="View">${(b.kind === 'case' ? [['case', 'Display case'], ['grid', 'Grid']] : [['pages', 'Binder pages'], ['grid', 'Grid']]).map(([m, l]) => `<button type="button" data-mode="${m}" aria-pressed="${mode === m}">${l}</button>`).join('')}</div>`;
-  let head = `<div class="bhead"><div><h2>${esc(b.name)}</h2><div class="kind">${esc(KIND[b.kind] || 'Binder')} · ${list.length} card${list.length === 1 ? '' : 's'}</div></div><div class="bact">${modes}<button class="btn" type="button" data-rename>Rename</button><button class="btn" type="button" data-bdel>${list.length ? 'Delete…' : 'Delete'}</button></div></div>`;
+  let head = `<div class="bhead"><div><h2>${esc(b.name)}</h2><div class="kind">${esc(KIND[b.kind] || 'Binder')} · ${list.length} card${list.length === 1 ? '' : 's'}</div></div><div class="bact">${modes}${list.length ? `<button class="btn${selecting ? ' on' : ''}" type="button" data-select aria-pressed="${selecting}">${selecting ? 'Done selecting' : 'Select cards'}</button>` : ''}<button class="btn" type="button" data-rename>Rename</button><button class="btn" type="button" data-bdel>${list.length ? 'Delete…' : 'Delete'}</button></div></div>`;
   let body = '';
   {
     const own = list.filter(c => c.owned).length, miss = list.filter(c => !c.owned);
@@ -166,7 +166,7 @@ function renderView() {
   }
   if (mode === 'pages') body = `<div class="grid" style="margin-bottom:18px"><div id="addSlot" style="display:contents"></div></div>` + pagesHTML(b, list);
   if (mode === 'case') body = `<div class="grid" style="margin-bottom:18px"><div id="addSlot" style="display:contents"></div></div>` + caseHTML(b, list);
-  v.innerHTML = head + body;
+  v.innerHTML = head + selBarHTML(b, list) + body;
   const slot = $('addSlot');
   if (keep) slot.replaceWith(keep); else { slot.replaceWith($('addTpl').content.cloneNode(true)); wireForm(); }
   $('addBtn').textContent = 'Add to ' + b.name;
@@ -286,7 +286,7 @@ function render() { renderTabs(); renderView(); renderReport(); drawMV(); $('new
 // ---------- binder actions ----------
 $('tabs').addEventListener('click', e => {
   const t = e.target.closest('[data-tab]');
-  if (t) { active = t.dataset.tab; filter = 'all'; openSets.clear(); store.set('opt-tab', active); render(); return; }
+  if (t) { active = t.dataset.tab; filter = 'all'; openSets.clear(); stopSelecting(); store.set('opt-tab', active); render(); return; }
   if (e.target.closest('#newTab')) { newOpen = true; $('newBinder').hidden = false; $('nbName').focus(); }
 });
 $('nbCancel').addEventListener('click', () => { newOpen = false; $('newBinder').hidden = true; });
@@ -305,6 +305,7 @@ async function patchCard(id, patch) {
   Object.assign(cards.find(c => c.id === id), patch); render();
 }
 async function onCardClick(e) {
+  if (selectClick(e)) return;
   if (pagesClick(e)) return;
   const f = e.target.closest('[data-filter]'); if (f) { filter = f.dataset.filter; openSets.clear(); renderView(); return; }
   const rg = e.target.closest('[data-range]'); if (rg) { ranges.set(rg.closest('.pk').dataset.id, +rg.dataset.range); renderView(); return; }
@@ -312,7 +313,7 @@ async function onCardClick(e) {
   if (e.target.matches('[data-rename]')) { const h = e.target.closest('.bhead').querySelector('h2'); h.innerHTML = `<form data-rn style="display:flex;gap:6px"><input value="${esc(b.name)}" style="font:700 20px Outfit,sans-serif"><button class="btn" type="submit">Save</button></form>`; h.querySelector('input').focus(); return; }
   if (e.target.matches('[data-bdel]')) {
     const n = cards.filter(c => c.binder_id === b.id).length;
-    if (n) { e.target.textContent = 'Move or remove its ' + n + ' cards first'; return; }
+    if (n) return openDeleteFlow(b);
     if (e.target.dataset.sure) { const { error } = await sb.from('binders').delete().eq('id', b.id); if (error) return alertBox(error.message); binders = binders.filter(x => x.id !== b.id); active = null; render(); }
     else { e.target.dataset.sure = 1; e.target.textContent = 'Tap again to delete'; }
     return;
@@ -367,7 +368,7 @@ function stepTo(p, dir, N) {
 function slotHTML(slot, c, b) {
   if (!c) return `<div class="slot empty" data-slot="${slot}"${arranging ? ' aria-label="Empty pocket"' : ''}></div>`;
   const s = stats(c), ms = b.kind === 'masterset';
-  const cl = ['slot', 'full', picked === c.id ? 'picked' : '', s && s.buy ? 'buy' : '', !c.owned ? 'missing' : ''].filter(Boolean).join(' ');
+  const cl = ['slot', 'full', picked === c.id ? 'picked' : '', selecting && selected.has(c.id) ? 'sel' : '', selecting ? 'selecting' : '', s && s.buy ? 'buy' : '', !c.owned ? 'missing' : ''].filter(Boolean).join(' ');
   const art = c.product_id ? `<img src="${img(c.product_id)}" data-sm="${img(c.product_id, 'sm')}" alt="" loading="lazy" draggable="false">` : `<span class="noimg">${esc(c.name)}</span>`;
   return `<div class="${cl}" data-slot="${slot}" data-id="${esc(c.id)}"${arranging ? ' draggable="true"' : ''} title="${esc(c.name)} ${esc(c.number || '')} ${esc(c.version || '')}" role="button" tabindex="0">
     ${art}${c.owned ? '<span class="own" aria-label="Owned">✓</span>' : ''}
@@ -513,6 +514,90 @@ async function resizeCase(k, d) {
   if (error) return alertBox(/layout/.test(error.message) ? 'Run supabase/migrations/004_display_case.sql in the Supabase SQL Editor once, then try again.' : error.message);
   b.layout = next; renderView();
 }
+
+// ---------- select several cards at once ----------
+let selecting = false, selected = new Set(), selConfirm = false;
+function selBarHTML(b, list) {
+  if (!selecting) return '';
+  const n = selected.size, others = binders.filter(x => x.id !== b.id);
+  return `<div class="selbar" role="region" aria-label="Selected cards">
+    <b>${n} selected</b>
+    <button class="btn" type="button" data-selall>${n === list.length && n ? 'Select none' : 'Select all ' + list.length}</button>
+    <span class="sp"></span>
+    <button class="btn" type="button" data-selown ${n ? '' : 'disabled'}>Mark owned</button>
+    <label class="selmove">Move to<select data-selto ${n ? '' : 'disabled'}><option value="">Choose…</option>${others.map(x => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('')}</select></label>
+    <button class="btn danger" type="button" data-selremove ${n ? '' : 'disabled'}>${selConfirm ? `Tap again to remove ${n}` : `Remove ${n || ''}`.trim()}</button>
+    <button class="btn" type="button" data-select>Done</button>
+  </div>`;
+}
+function stopSelecting() { selecting = false; selected = new Set(); selConfirm = false; }
+async function bulk(patch, ids) {
+  const { error } = await sb.from('cards').update(patch).in('id', ids);
+  if (error) { alertBox(error.message); return false; }
+  for (const c of cards) if (ids.includes(c.id)) Object.assign(c, patch);
+  return true;
+}
+function selectClick(e) {
+  if (e.target.closest('[data-select]')) { if (selecting) stopSelecting(); else { selecting = true; arranging = false; picked = null; } renderView(); return true; }
+  if (!selecting) return false;
+  const b = binders.find(x => x.id === active), list = cards.filter(c => c.binder_id === b.id);
+  if (e.target.closest('[data-selall]')) { selected = selected.size === list.length ? new Set() : new Set(list.map(c => c.id)); selConfirm = false; renderView(); return true; }
+  if (e.target.closest('[data-selown]')) { const ids = [...selected]; bulk({ owned: true }, ids).then(ok => { if (ok) { selected = new Set(); render(); } }); return true; }
+  if (e.target.closest('[data-selremove]')) {
+    const ids = [...selected]; if (!ids.length) return true;
+    if (!selConfirm) { selConfirm = true; renderView(); return true; }
+    sb.from('cards').delete().in('id', ids).then(({ error }) => {
+      if (error) return alertBox(error.message);
+      cards = cards.filter(c => !ids.includes(c.id)); selected = new Set(); selConfirm = false; render();
+    });
+    return true;
+  }
+  if (e.target.closest('.selbar')) return true;
+  // tapping a card toggles it
+  const card = e.target.closest('.pk[data-id], [data-slot][data-id]');
+  if (card) { e.preventDefault(); const id = card.dataset.id; selected.has(id) ? selected.delete(id) : selected.add(id); selConfirm = false; renderView(); return true; }
+  return !!e.target.closest('.pk, [data-slot]');
+}
+document.addEventListener('change', e => {
+  const s = e.target.closest?.('[data-selto]'); if (!s || !s.value) return;
+  const ids = [...selected], to = s.value, dest = binders.find(x => x.id === to);
+  bulk({ binder_id: to, slot: null }, ids).then(ok => { if (ok) { selected = new Set(); render(); alertBox(`Moved ${ids.length} card${ids.length > 1 ? 's' : ''} to ${dest?.name || 'the other binder'}.`); } });
+});
+
+// ---------- delete a binder that still has cards: three steps ----------
+function openDeleteFlow(b, step = 1) {
+  const list = cards.filter(c => c.binder_id === b.id), n = list.length, owned = list.filter(c => c.owned).length;
+  const body = step === 1 ? `<h3>Delete “${esc(b.name)}”?</h3>
+      <p>It still has <b>${n} card${n > 1 ? 's' : ''}</b>. Deleting it removes ${n > 1 ? 'those cards' : 'that card'} from your tracker too.</p>
+      <p class="note">Want to keep them? Cancel, then use <b>Select cards → Select all → Move to</b> another binder first.</p>
+      <div class="cfact"><button class="btn" type="button" data-cf="cancel">Cancel</button><button class="btn danger" type="button" data-cf="2">Yes, continue (step 1 of 3)</button></div>`
+    : step === 2 ? `<h3>Are you sure?</h3>
+      <p>This can't be undone. <b>${n} card${n > 1 ? 's' : ''}</b>${owned ? `, including <b>${owned}</b> marked owned,` : ''} will be removed along with the binder. Their price history stays, so you can add them back later.</p>
+      <div class="cfact"><button class="btn" type="button" data-cf="cancel">Cancel</button><button class="btn danger" type="button" data-cf="3">I'm sure (step 2 of 3)</button></div>`
+    : `<h3>Last step</h3>
+      <p>Type the binder's name to confirm: <b>${esc(b.name)}</b></p>
+      <input id="cfName" autocomplete="off" aria-label="Binder name" placeholder="${esc(b.name)}">
+      <div class="cfact"><button class="btn" type="button" data-cf="cancel">Cancel</button><button class="btn danger" type="button" data-cf="go" id="cfGo" disabled>Delete binder and ${n} card${n > 1 ? 's' : ''}</button></div>
+      <p class="status" id="cfStatus"></p>`;
+  $('cfBody').innerHTML = body; $('cfBody').dataset.binder = b.id;
+  if (!$('confirmDlg').open) $('confirmDlg').showModal();
+  if (step === 3) $('cfName').focus();
+}
+$('confirmDlg').addEventListener('input', e => { if (e.target.id !== 'cfName') return; const b = binders.find(x => x.id === $('cfBody').dataset.binder); $('cfGo').disabled = e.target.value.trim().toLowerCase() !== b.name.trim().toLowerCase(); });
+$('confirmDlg').addEventListener('click', async e => {
+  if (e.target === $('confirmDlg')) return $('confirmDlg').close();
+  const a = e.target.closest('[data-cf]'); if (!a) return;
+  const b = binders.find(x => x.id === $('cfBody').dataset.binder);
+  if (a.dataset.cf === 'cancel') return $('confirmDlg').close();
+  if (a.dataset.cf !== 'go') return openDeleteFlow(b, +a.dataset.cf);
+  a.disabled = true; $('cfStatus').textContent = 'Deleting…';
+  const r1 = await sb.from('cards').delete().eq('binder_id', b.id);
+  if (r1.error) { $('cfStatus').textContent = r1.error.message; a.disabled = false; return; }
+  const r2 = await sb.from('binders').delete().eq('id', b.id);
+  if (r2.error) { $('cfStatus').textContent = r2.error.message; a.disabled = false; return; }
+  cards = cards.filter(c => c.binder_id !== b.id); binders = binders.filter(x => x.id !== b.id); active = null;
+  $('confirmDlg').close(); stopSelecting(); render();
+});
 
 function pagesClick(e) {
   const mo = e.target.closest('[data-mode]'); if (mo) { store.set('opt-mode-' + active, mo.dataset.mode); arranging = false; picked = null; renderView(); return true; }
