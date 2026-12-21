@@ -190,7 +190,7 @@ function tile(r, i) {
   return `<article class="bt" data-i="${i}">
     <button type="button" class="btimg" data-open="${i}" aria-label="Open ${esc(r.name)}"><img src="${O().img(r.product_id)}" data-sm="${O().img(r.product_id, 'sm')}" alt="" loading="lazy">${at.length ? `<span class="have" title="In ${esc(at.join(', '))}">✓ ${esc(at.length > 1 ? at.length + ' binders' : at[0])}</span>` : ''}${r.presale ? '<span class="pre">Preorder</span>' : ''}</button>
     <div class="btinfo">
-      <div class="num">${esc(r.number)}${r.rarity ? ' · ' + esc(r.rarity) : ''}</div>
+      <div class="num">${esc(r.number)}${r.rarity && r.rarity !== r.number ? ' · ' + esc(r.rarity) : ''}</div>
       <h3 title="${esc(r.name)}">${esc(r.base_name || r.name)}</h3>
       <div class="ver">${esc(r.version)}</div>
       <div class="ver">${esc(r.set_name || '')}</div>
@@ -217,7 +217,7 @@ function openDetail(r) {
   $('brDlgBody').innerHTML = `<div class="bd">
     <img class="bdimg" src="${O().img(r.product_id)}" data-sm="${O().img(r.product_id, 'sm')}" alt="${esc(r.name)}">
     <div class="bdinfo">
-      <div class="num">${esc(r.number)}${r.rarity ? ' · ' + esc(r.rarity) : ''}${r.presale ? ' · preorder' : ''}</div>
+      <div class="num">${esc(r.number)}${r.rarity && r.rarity !== r.number ? ' · ' + esc(r.rarity) : ''}${r.presale ? ' · preorder' : ''}</div>
       <h3>${esc(r.base_name || r.name)}</h3>
       <div class="ver">${esc(r.version)} · ${esc(r.set_name || '')}</div>
       <div class="bdprice"><b>${money(r.market)}</b><span>market</span>${r.low != null ? `<b class="lo">${money(r.low)}</b><span>lowest listing</span>` : ''}</div>

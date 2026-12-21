@@ -43,8 +43,11 @@ async function main() {
     const [prods, prices] = await Promise.all([getJSON(`${TCG}/${g.groupId}/products`), getJSON(`${TCG}/${g.groupId}/prices`)]);
     const pp = pickPrices(prices.results);
     for (const p of prods.results) {
-      const number = ext(p, 'Number');
-      if (!number) continue; // sealed product, not a single
+      // DON!! cards have no card number on TCGplayer; give them "DON!!" so they group together.
+      // Anything else without a number (packs, boxes, DON!! card packs) is sealed product.
+      const isDon = ext(p, 'CardType') === 'DON!!' || ext(p, 'Rarity') === 'DON!!';
+      const number = ext(p, 'Number') || (isDon ? 'DON!!' : null);
+      if (!number) continue;
       const { base, version, tags } = splitName(p.name);
       const rarity = ext(p, 'Rarity');
       const pr = pp.get(p.productId);

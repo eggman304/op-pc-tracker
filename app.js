@@ -124,7 +124,7 @@ function pocket(c, ms) {
   const art = c.product_id ? `<img src="${img(c.product_id)}" data-sm="${img(c.product_id, 'sm')}" alt="${esc(c.name)} ${esc(c.version || '')}" loading="lazy">` : `<div class="noimg">No image</div>`;
   return `<article class="pk${s && s.buy ? ' buy' : ''}${c.owned ? ' owned' : ''}" data-id="${esc(c.id)}">${tag}
     <div class="sleeve">${art}</div>
-    <div class="num">${esc(c.number || '')}${c.rarity ? ' · ' + esc(c.rarity) : ''}</div><h3>${esc(c.name)}</h3>
+    <div class="num">${esc(c.number || '')}${c.rarity && c.rarity !== c.number ? ' · ' + esc(c.rarity) : ''}</div><h3>${esc(c.name)}</h3>
     <div class="ver">${esc([c.version, ms ? '' : c.set_name].filter(Boolean).join(' · '))}</div>
     <div class="price">${s ? money(s.cur) : '–'}${s && s.estimated ? '<span class="note"> no recent sales</span>' : ''}</div>
     ${s && s.low != null ? `<div class="ask" title="Cheapest copy listed on TCGplayer at the morning check; may include played condition">Lowest listing <b>${money(s.low)}</b></div>` : ''}
