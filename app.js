@@ -392,7 +392,7 @@ function slotHTML(slot, c, b) {
   const art = c.product_id ? `<img src="${img(c.product_id)}" data-sm="${img(c.product_id, 'sm')}" alt="" loading="lazy" draggable="false">` : `<span class="noimg">${esc(c.name)}</span>`;
   return `<div class="${cl}" data-slot="${slot}" data-id="${esc(c.id)}"${arranging ? ' draggable="true"' : ''} title="${esc(c.name)} ${esc(c.number || '')} ${esc(c.version || '')}" role="button" tabindex="0">
     ${art}${c.owned ? '<span class="own" aria-label="Owned">✓</span>' : ''}
-    ${s || (c.buy_below != null && !c.owned) ? `<span class="pt">${s ? `<b>${money(s.cur)}</b>${s.low != null ? `<i>low ${money(s.low)}</i>` : ''}` : ''}${c.buy_below != null && !c.owned ? `<em class="${s && s.cur <= +c.buy_below ? 'hit' : ''}">buy ≤ ${money(+c.buy_below)}</em>` : ''}</span>` : ''}</div>`;
+    ${!c.owned && (s || c.buy_below != null) ? `<span class="pt">${s ? `<b>${money(s.cur)}</b>${s.low != null ? `<i>low ${money(s.low)}</i>` : ''}` : ''}${c.buy_below != null && !c.owned ? `<em class="${s && s.cur <= +c.buy_below ? 'hit' : ''}">buy ≤ ${money(+c.buy_below)}</em>` : ''}</span>` : ''}</div>`;
 }
 function pageHTML(pn, L, b, side) {
   if (pn == null && side === 'back') return '<div class="page inside"></div>';
