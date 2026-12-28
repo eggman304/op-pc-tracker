@@ -9,6 +9,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const BUCKET = 'custom-cards';
 const SETUP_URL = 'https://github.com/eggman304/op-pc-tracker/blob/main/supabase/migrations/006_custom_cards.sql';
 const TYPES = ['Leader', 'Character', 'Event', 'Stage', 'DON!!'];
+const IMPORTED = 'Imported';
 const COLORS = { Red: '#d9343f', Green: '#1f9e63', Blue: '#2b78cf', Purple: '#8b43b8', Black: '#2a2830', Yellow: '#e6bf2c' };
 const ATTRS = ['Strike', 'Slash', 'Ranged', 'Special', 'Wisdom'];
 const RARITIES = ['C', 'UC', 'R', 'SR', 'SEC', 'L', 'SP', 'TR', 'P', 'PR'];
@@ -61,7 +62,7 @@ async function signPaths(paths) {
   (data || []).forEach(x => x.signedUrl && urls.set(x.path, x.signedUrl));
 }
 const up = a => a?.src === 'upload' ? a.path : null;
-const pathsOf = d => [up(d?.art), up(d?.fg), d?.frame?.path, ...(d?.extras || []).map(up)];
+const pathsOf = d => [up(d?.art), up(d?.fg), up(d?.image), d?.frame?.path, ...(d?.extras || []).map(up)];
 async function signAll() {
   if (Date.now() - signedAt > 5 * 3600e3) { for (const [k, v] of urls) if (!v.startsWith('blob:')) urls.delete(k); signedAt = Date.now(); }
   await signPaths([...list.flatMap(x => pathsOf(x.data)), ...frames]);
@@ -123,6 +124,7 @@ function extrasHTML(d, thumb) {
   }).join('');
 }
 function cardHTML(d, opt = {}) {
+  if (d.type === IMPORTED) { const s = artSrc(d.image); return `<div class="ccw"><div class="cc cc-imp">${s ? `<img src="${esc(s)}" alt="" draggable="false">` : '<span class="cc-empty">Image missing</span>'}</div></div>`; }
   const t = d.type || 'Character', isDon = t === 'DON!!';
   const cols = (d.colors?.length ? d.colors : ['Red']).slice(0, 2).map(c => COLORS[c] || COLORS.Red);
   const cf = cols.length > 1 ? `linear-gradient(135deg,${cols[0]} 0 50%,${cols[1]} 50% 100%)` : cols[0];
@@ -183,8 +185,8 @@ async function loadFrames() {
 }
 function drawGallery() {
   const all = cards();
-  const counts = Object.fromEntries(TYPES.map(t => [t, all.filter(x => x.card_type === t).length]));
-  $('ccTypes').innerHTML = ['all', ...TYPES].map(t => `<button type="button" class="chip" data-tf="${esc(t)}" aria-pressed="${typeF === t}">${t === 'all' ? 'All' : esc(t)} <small>${t === 'all' ? all.length : counts[t]}</small></button>`).join('');
+  const counts = Object.fromEntries([...TYPES, IMPORTED].map(t => [t, all.filter(x => x.card_type === t).length]));
+  $('ccTypes').innerHTML = ['all', ...TYPES, ...(counts[IMPORTED] ? [IMPORTED] : [])].map(t => `<button type="button" class="chip" data-tf="${esc(t)}" aria-pressed="${typeF === t}">${t === 'all' ? 'All' : esc(t)} <small>${t === 'all' ? all.length : counts[t]}</small></button>`).join('');
   if (setupNeeded) { $('ccGrid').innerHTML = setupNote(); return; }
   const f = all.filter(x => (typeF === 'all' || x.card_type === typeF) && (!q || `${x.name} ${x.data?.traits || ''} ${x.data?.number || ''}`.toLowerCase().includes(q)));
   $('ccGrid').innerHTML = !all.length
@@ -248,6 +250,7 @@ function extraControls(x) {
     <div class="chips">${x.kind === 'img' ? '' : `<button type="button" class="chip" data-xt="${esc(x.id)}:outline" aria-pressed="${!!x.outline}">Outline</button><button type="button" class="chip" data-xt="${esc(x.id)}:bold" aria-pressed="${x.bold !== false}">Bold</button>`}<button type="button" class="chip" data-xt="${esc(x.id)}:front" aria-pressed="${x.front !== false}">In front of frame</button></div></div>`;
 }
 function drawEditor() {
+  if (cur.data.type === IMPORTED) return drawImportEditor();
   const d = cur.data, row = k => has(d, k) ? '' : ' hidden', don = d.don || {};
   const tpls = templates();
   $('ccEditor').innerHTML = `<div class="cced">
@@ -342,6 +345,19 @@ function drawEditor() {
     </form></div>`;
   drawPrev(); drawArtPane(); drawFrames(); markDirty(dirty);
 }
+function drawImportEditor() {
+  const d = cur.data;
+  $('ccEditor').innerHTML = `<div class="cced">
+    <div class="ccprev"><div id="ccPrev"></div><p class="note" id="ccHint"></p></div>
+    <form id="ccForm" class="ccform" autocomplete="off">
+      <div class="cctop"><button type="button" class="btn" data-act="back">← All custom cards</button><span class="note" id="ccDirty"></span></div>
+      <p class="note">An imported card image. To change the card itself, edit it where you made it, export it again, then use Replace image.</p>
+      <label>Name<input data-k="name" value="${esc(d.name)}" maxlength="60"></label>
+      <div class="chips"><label class="btn"><input type="file" accept="image/*" id="ccImpFile" class="vh">Replace image</label><button type="button" class="btn" data-act="dlimg">⬇ Download image</button></div>
+      <div class="ccsave"><button type="submit" class="go">Save card</button><button type="button" class="btn danger" data-act="del">Delete</button><p class="status" id="ccStatus" role="status"></p></div>
+    </form></div>`;
+  drawPrev(); markDirty(dirty);
+}
 function drawPrev() {
   const p = $('ccPrev'); if (!p) return;
   const d = cur.data;
@@ -432,6 +448,11 @@ ed.addEventListener('change', async e => {
     try { const { path, ar } = await uploadImage(f, 'art', 2000); cur.data[key] = { src: 'upload', path, ar, x: 0, y: 0, zoom: 1, fit: key === 'fg' ? 'fit' : 'fill', front: key === 'fg' }; artPane = ''; dragMode = key; redraw(); status('Picture added. Drag it on the card to position it.'); }
     catch (err) { uploadErr(err, 'picture'); }
   }
+  if (t.id === 'ccImpFile') {
+    status('Uploading image…');
+    try { const { path, ar } = await uploadImage(f, 'art', 2400); cur.data.image = { src: 'upload', path, ar }; redraw(); status('Image replaced. Press Save card to keep it.'); }
+    catch (err) { uploadErr(err, 'image'); }
+  }
   if (t.id === 'ccTplFile') {
     status('Uploading frame…');
     try { const { path } = await uploadImage(f, 'frames', 1600, 'image/png'); frames.unshift(path); cur.data.frame = { path }; redraw(); status('Frame added.'); }
@@ -489,6 +510,7 @@ ed.addEventListener('click', async e => {
   if (act === 'undo') return undo();
   if (act === 'redo') return redo();
   if (act === 'png') return downloadPng();
+  if (act === 'dlimg') return downloadImported();
   if (act === 'load') return loadOfficial();
   if (act === 'expand') { const all = ['info', 'don', 'text', 'art', 'style', 'layout', 'credits', 'tpl']; if (openSecs.size >= 7) openSecs.clear(); else all.forEach(x => openSecs.add(x)); return drawEditor(); }
   if (act === 'layreset') { d.lay = {}; selEl = null; return change(); }
@@ -666,6 +688,63 @@ async function downloadPng() {
     status("Couldn't make the image" + (cur.data.art?.src === 'catalog' || cur.data.fg?.src === 'catalog' || cur.data.art?.src === 'url' ? ' — card art and linked pictures from other sites can block this. Uploaded pictures always work.' : ': ' + (err.message || err)));
   } finally { box.remove(); }
 }
+
+async function downloadImported() {
+  const src = artSrc(cur.data.image); if (!src) return status('No image to download.');
+  try {
+    const blob = await (await fetch(src)).blob();
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+    a.download = `${(cur.data.name || 'custom-card').replace(/[^\w\- ]+/g, '').trim() || 'custom-card'}.${/png/.test(blob.type) ? 'png' : 'jpg'}`;
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  } catch { window.open(src, '_blank', 'noopener'); }
+}
+
+// ---------- importing finished card images ----------
+const impStatus = t => { const s = $('ccImpStatus'); if (s) s.textContent = t; };
+async function importFiles(files) {
+  const imgs = [...files].filter(f => /^image\//.test(f.type));
+  if (!imgs.length) return impStatus('Those files aren’t images. Export the card as a PNG or JPG first.');
+  if (setupNeeded) return impStatus('Run the one-time setup SQL first (006_custom_cards.sql).');
+  if (!started) await start();
+  let ok = 0;
+  for (const [i, f] of imgs.entries()) {
+    impStatus(`Importing ${i + 1} of ${imgs.length}…`);
+    try {
+      const { path, ar } = await uploadImage(f, 'art', 2400);
+      const name = (f.name || 'Imported card').replace(/\.[a-z0-9]+$/i, '').replace(/[_-]+/g, ' ').trim().slice(0, 60).replace(/^image$/i, 'Pasted card') || 'Imported card';
+      const row = { id: crypto.randomUUID(), name, card_type: IMPORTED, data: { type: IMPORTED, name, image: { src: 'upload', path, ar } }, updated_at: new Date().toISOString() };
+      const { error } = await sb().from('custom_cards').upsert(row);
+      if (error) throw error;
+      list.unshift(row); ok++;
+    } catch (err) { impStatus(isMissing(err) ? 'Run the one-time setup SQL first (006_custom_cards.sql).' : `Couldn't import ${f.name || 'an image'}: ${err.message || err}`); drawGallery(); return; }
+  }
+  if (!cur) drawGallery();
+  impStatus(`Imported ${ok} card${ok === 1 ? '' : 's'} ✓`);
+}
+$('ccImport').addEventListener('change', e => { importFiles(e.target.files); e.target.value = ''; });
+const gal = $('ccGallery');
+gal.addEventListener('dragover', e => { if ([...(e.dataTransfer?.types || [])].includes('Files')) { e.preventDefault(); gal.classList.add('ccdrop'); } });
+gal.addEventListener('dragleave', e => { if (!gal.contains(e.relatedTarget)) gal.classList.remove('ccdrop'); });
+gal.addEventListener('drop', e => { e.preventDefault(); gal.classList.remove('ccdrop'); if (e.dataTransfer?.files?.length) importFiles(e.dataTransfer.files); });
+document.addEventListener('paste', e => {
+  if ($('custom').hidden || cur || /INPUT|TEXTAREA/.test(document.activeElement?.tagName || '')) return;
+  const files = [...(e.clipboardData?.files || [])].filter(f => /^image\//.test(f.type));
+  if (files.length) { e.preventDefault(); importFiles(files); }
+});
+// card maker link (per device)
+const makerUrl = () => { const u = prefs().maker; return /^https:\/\//i.test(u || '') ? u : 'https://oppp.online/create-card/leader'; };
+$('ccMaker').href = makerUrl();
+$('ccMakerEdit').addEventListener('click', () => {
+  const p = $('ccMakerEdit').parentElement;
+  if (p.querySelector('.ccmakerform')) return;
+  p.insertAdjacentHTML('beforeend', `<span class="ccmakerform"><input type="url" id="ccMakerUrl" value="${esc(makerUrl())}" aria-label="Card maker link"><button type="button" class="btn" id="ccMakerSave">Save</button></span>`);
+  $('ccMakerUrl').focus();
+  $('ccMakerSave').addEventListener('click', () => {
+    const v = $('ccMakerUrl').value.trim();
+    if (!/^https:\/\/\S+$/i.test(v)) return impStatus('Use a full link that starts with https://');
+    savePrefs({ ...prefs(), maker: v }); $('ccMaker').href = v; p.querySelector('.ccmakerform').remove(); impStatus('Card maker link saved on this device.');
+  });
+});
 
 // ---------- save / delete / templates ----------
 async function save() {

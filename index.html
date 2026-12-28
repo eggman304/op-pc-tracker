@@ -130,8 +130,13 @@
       <div id="ccGallery">
         <div class="brhead cchead">
           <div><h2>Custom cards</h2><p class="sub">Design your own cards with your own art. They're saved to your account and sync to every device.</p></div>
-          <button type="button" class="go" id="ccNew">+ New card</button>
+          <div class="ccacts">
+            <a class="btn" id="ccMaker" href="https://oppp.online/create-card/leader" target="_blank" rel="noopener">Card maker ↗</a>
+            <label class="btn"><input type="file" accept="image/*" multiple id="ccImport" class="vh">⬆ Import finished cards</label>
+            <button type="button" class="go" id="ccNew">+ New card</button>
+          </div>
         </div>
+        <p class="note ccimpnote">Made a card on another site? Export it as an image, then import it, drag it onto this page, or paste it here (Ctrl/Cmd+V). <button type="button" class="linkbtn" id="ccMakerEdit">Change card maker link</button></p><p class="status" id="ccImpStatus" role="status"></p>
         <div class="ccbar"><div class="chips" id="ccTypes"></div><input type="search" id="ccQ" placeholder="Search your custom cards" aria-label="Search your custom cards"></div>
         <div class="ccgrid" id="ccGrid"></div>
       </div>
