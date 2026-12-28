@@ -406,3 +406,16 @@ footer a{color:var(--muted)}
 #cfBody h3{font:800 22px Outfit,sans-serif;margin:0;color:#ffb3c4}
 #cfBody p{margin:0}
 .cfact{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;margin-top:6px}
+/* ---------- report alerts: link + go to card ---------- */
+.alert{position:relative;padding-bottom:40px}
+.alert a.alname{color:var(--pink);font-weight:700;text-decoration:none;border-bottom:1px solid color-mix(in srgb,var(--pink) 45%,transparent)}
+.alert a.alname:hover{border-bottom-color:var(--pink)}
+.alert .goto{position:absolute;right:10px;bottom:8px;font:600 12px Inter,sans-serif;background:var(--band);color:var(--ink);border:1px solid color-mix(in srgb,var(--pink) 50%,var(--line));border-radius:999px;padding:4px 12px;min-height:28px;cursor:pointer}
+.alert .goto:hover{background:var(--pink);color:#2b1424}
+/* buy price on pockets */
+.slot .pt em{flex-basis:100%;font-style:normal;color:var(--pink);font-size:10px;font-weight:600}
+.slot .pt em.hit{color:#2b1424;background:var(--pink);border-radius:3px;padding:0 4px;margin:1px -2px 0;text-align:center}
+/* highlight after Go to card */
+@keyframes flashcard{0%,100%{box-shadow:0 0 0 0 transparent}15%,55%{box-shadow:0 0 0 4px var(--pink),0 0 26px 6px color-mix(in srgb,var(--pink) 60%,transparent)}}
+.flash{animation:flashcard 2.4s ease-in-out;position:relative;z-index:4}
+@media(prefers-reduced-motion:reduce){.flash{animation:none;box-shadow:0 0 0 4px var(--pink)!important}}

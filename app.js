@@ -180,7 +180,7 @@ function renderReport() {
   const last = market.at(-1)?.d || all.map(x => x.s && x.s.date).filter(Boolean).sort().at(-1);
   $('sDate').textContent = last ? new Date(last + 'T12:00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '–';
   if (latest) { $('repTitle').textContent = 'Report for ' + new Date(latest.d + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' }); $('repSub').textContent = latest.summary || ''; }
-  $('alerts').innerHTML = buys.length ? `<div class="alhead"><span class="note">${buys.length} card${buys.length > 1 ? 's' : ''} at or under your buy price · cheapest first</span>${pager('al', buys.length)}</div>` + pageOf('al', buys).map(({ c, s }) => `<div class="alert"><small>${esc(bName(c.binder_id))}</small><b>${esc(c.name)}</b> (${esc(c.number)}${c.version ? ' ' + esc(c.version) : ''}) is at ${money(s.cur)}, at or under your ${money(+c.buy_below)}${s.low != null && s.low < s.cur ? ` (lowest listing ${money(s.low)})` : ''}.${s.fromHi < -0.5 ? `<small class="info">${Math.abs(s.fromHi).toFixed(1)}% under its 30-day high of ${money(s.hi)}</small>` : ''}</div>`).join('') + '' : '<p class="empty">No cards are at or under your buy price right now. Set a buy price on any card with Edit.</p>';
+  $('alerts').innerHTML = buys.length ? `<div class="alhead"><span class="note">${buys.length} card${buys.length > 1 ? 's' : ''} at or under your buy price · cheapest first</span>${pager('al', buys.length)}</div>` + pageOf('al', buys).map(({ c, s }) => `<div class="alert"><small>${esc(bName(c.binder_id))}</small><a class="alname" href="${esc(tcgUrl(c))}" target="_blank" rel="noopener" title="Open on TCGplayer">${esc(c.name)} ↗</a> (${esc(c.number)}${c.version ? ' ' + esc(c.version) : ''}) is at ${money(s.cur)}, at or under your ${money(+c.buy_below)}${s.low != null && s.low < s.cur ? ` (lowest listing ${money(s.low)})` : ''}.${s.fromHi < -0.5 ? `<small class="info">${Math.abs(s.fromHi).toFixed(1)}% under its 30-day high of ${money(s.hi)}</small>` : ''}<button type="button" class="goto" data-goto="${esc(c.id)}">Go to card →</button></div>`).join('') + '' : '<p class="empty">No cards are at or under your buy price right now. Set a buy price on any card with Edit.</p>';
   renderMoves(all);
 }
 // Report lists show 4 at a time.
@@ -202,6 +202,26 @@ function renderMoves(all) {
   $('pgUp').innerHTML = pager('up', up.length); $('pgDn').innerHTML = pager('dn', dn.length);
   for (const b of $('mvToggle').children) b.setAttribute('aria-pressed', b.dataset.mv === mvMode);
 }
+// Jump from a report alert to the card in its binder, case or masterset, and highlight it.
+function goToCard(id) {
+  const c = cards.find(x => x.id === id); if (!c) return;
+  const b = binders.find(x => x.id === c.binder_id); if (!b) return;
+  document.querySelector('[data-page="collection"]')?.click();
+  if ($('cardDlg').open) $('cardDlg').close();
+  active = b.id; store.set('opt-tab', active); filter = 'all'; stopSelecting(); arranging = false; picked = null;
+  const mode = viewMode(b);
+  if (mode === 'pages') { const L = layoutOf(b, cards.filter(x => x.binder_id === b.id)); for (const [slot, x] of L.placed) if (x.id === id) pagePos.set(b.id, Math.floor(slot / 9) + 1); }
+  if (mode === 'grid' && b.kind === 'masterset') { openSets.clear(); openSets.add(c.set_name || 'Other'); }
+  render();
+  requestAnimationFrame(() => {
+    const el = document.querySelector(`#view [data-id="${CSS.escape(id)}"]`);
+    if (!el) return;
+    el.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'center' });
+    el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash');
+    setTimeout(() => el.classList.remove('flash'), 2600);
+  });
+}
+$('alerts').addEventListener('click', e => { const g = e.target.closest('[data-goto]'); if (g) goToCard(g.dataset.goto); });
 $('mvToggle').addEventListener('click', e => { const b = e.target.closest('[data-mv]'); if (!b) return; mvMode = b.dataset.mv; pg.up = pg.dn = 0; store.set('opt-mv', mvMode); renderReport(); });
 
 // ---------- market chart ----------
@@ -372,7 +392,7 @@ function slotHTML(slot, c, b) {
   const art = c.product_id ? `<img src="${img(c.product_id)}" data-sm="${img(c.product_id, 'sm')}" alt="" loading="lazy" draggable="false">` : `<span class="noimg">${esc(c.name)}</span>`;
   return `<div class="${cl}" data-slot="${slot}" data-id="${esc(c.id)}"${arranging ? ' draggable="true"' : ''} title="${esc(c.name)} ${esc(c.number || '')} ${esc(c.version || '')}" role="button" tabindex="0">
     ${art}${c.owned ? '<span class="own" aria-label="Owned">✓</span>' : ''}
-    ${s ? `<span class="pt"><b>${money(s.cur)}</b>${s.low != null ? `<i>low ${money(s.low)}</i>` : ''}</span>` : ''}</div>`;
+    ${s || (c.buy_below != null && !c.owned) ? `<span class="pt">${s ? `<b>${money(s.cur)}</b>${s.low != null ? `<i>low ${money(s.low)}</i>` : ''}` : ''}${c.buy_below != null && !c.owned ? `<em class="${s && s.cur <= +c.buy_below ? 'hit' : ''}">buy ≤ ${money(+c.buy_below)}</em>` : ''}</span>` : ''}</div>`;
 }
 function pageHTML(pn, L, b, side) {
   if (pn == null && side === 'back') return '<div class="page inside"></div>';
