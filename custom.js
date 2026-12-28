@@ -94,12 +94,12 @@ function cardHTML(d, opt = {}) {
   const L = eff.length + trg.length;
   const fs = L < 90 ? 3.9 : L < 160 ? 3.45 : L < 240 ? 3.05 : L < 340 ? 2.65 : 2.3;
   const nm = String(d.name || (opt.thumb ? '' : 'Card name'));
-  const ns = nm.length < 14 ? 6.4 : nm.length < 20 ? 5.4 : nm.length < 26 ? 4.6 : 3.9;
-  const attr = has(d, 'attribute') && ATTRS.includes(d.attribute) ? `<span class="cc-attr">${icon(d.attribute)}${esc(d.attribute)}</span>` : '';
+  const ns = nm.length < 12 ? 7.2 : nm.length < 16 ? 6.2 : nm.length < 21 ? 5.2 : nm.length < 27 ? 4.4 : 3.7;
+  const attr = has(d, 'attribute') && ATTRS.includes(d.attribute) ? `<span class="cc-attr"><i>${icon(d.attribute)}</i><small>${esc(d.attribute)}</small></span>` : '';
   const pow = has(d, 'power') && isNum(d.power) ? `<b>${esc(+d.power)}</b>` : '';
   const effBox = eff || trg ? `<div class="cc-eff" style="--fs:${fs}cqw">${eff ? `<div>${fx(eff)}</div>` : ''}${trg ? `<div class="cc-trg"><span class="kw k-trg">Trigger</span> ${fx(trg)}</div>` : ''}</div>` : '';
-  const cls = ['cc', 't-' + (t === 'DON!!' ? 'don' : t.toLowerCase()), d.style === 'fullart' ? 'fullart' : '', tpl ? 'tpl' : '', d.tdark ? 'tdark' : ''].filter(Boolean).join(' ');
-  return `<div class="ccw"><div class="${cls}" style="--cf:${cf};--cfb:${cfb}">
+  const cls = ['cc', 't-' + (t === 'DON!!' ? 'don' : t.toLowerCase()), d.style === 'fullart' ? 'fullart' : d.style === 'light' ? 'light' : '', d.foil ? 'foil' : '', tpl ? 'tpl' : '', d.tdark ? 'tdark' : ''].filter(Boolean).join(' ');
+  return `<div class="ccw"><div class="${cls}" style="--cf:${cf};--cfb:${cfb};--c1:${cols[0]};--c2:${cols[1] || cols[0]}">
     <div class="cc-art">${art}</div>${tpl ? `<img class="cc-tpl" src="${esc(tpl)}" alt="">` : ''}
     ${has(d, 'cost') && isNum(d.cost) ? `<div class="cc-cost">${esc(+d.cost)}</div>` : ''}
     ${has(d, 'life') && isNum(d.life) ? `<div class="cc-cost cc-life"><i>LIFE</i>${esc(+d.life)}</div>` : ''}
@@ -107,7 +107,8 @@ function cardHTML(d, opt = {}) {
     ${has(d, 'counter') && +d.counter ? `<div class="cc-ctr"><b>+${esc(+d.counter)}</b><i>COUNTER</i></div>` : ''}
     <div class="cc-low">${effBox}${t === 'DON!!'
       ? `<div class="cc-don">DON!!</div>`
-      : `<div class="cc-plate"><span class="cc-bar"></span><span class="cc-type">${esc(t)}</span><div class="cc-name" style="--ns:${ns}cqw">${esc(nm)}</div>${has(d, 'traits') && d.traits ? `<div class="cc-traits">${esc(d.traits)}</div>` : ''}${d.rarity ? `<span class="cc-rar">${esc(d.rarity)}</span>` : ''}${d.number ? `<span class="cc-num">${esc(d.number)}</span>` : ''}</div>`}</div>
+      : `<div class="cc-plate"><span class="cc-type">${esc(t)}</span><div class="cc-name" style="--ns:${ns}cqw">${esc(nm)}</div></div><div class="cc-strip"><span class="cc-rar">${esc(d.rarity || '')}</span><span class="cc-traits">${has(d, 'traits') ? esc(d.traits || '') : ''}</span><span class="cc-num">${esc(d.number || '')}</span></div>`}</div>
+    ${d.foil ? '<span class="cc-foil"></span>' : ''}<span class="cc-rim"></span>
   </div></div>`;
 }
 
@@ -199,8 +200,10 @@ function drawEditor() {
       </fieldset>
       <fieldset class="fg"><legend>Frame</legend>
         <div class="chips">
-          <button type="button" class="chip" data-style="standard" aria-pressed="${d.style !== 'fullart'}">Standard</button>
+          <button type="button" class="chip" data-style="standard" aria-pressed="${!d.style || d.style === 'standard'}">Standard</button>
+          <button type="button" class="chip" data-style="light" aria-pressed="${d.style === 'light'}">Light</button>
           <button type="button" class="chip" data-style="fullart" aria-pressed="${d.style === 'fullart'}">Full art</button>
+          <button type="button" class="chip" data-foil aria-pressed="${!!d.foil}">✦ Foil shine</button>
         </div>
         <p class="note">Or lay your own frame image over the art. Frame images you upload stay private to your account. PNGs with a see-through art window work best.</p>
         <div class="ccframes" id="ccFrames"></div>
@@ -278,6 +281,7 @@ ed.addEventListener('click', async e => {
     d[ta.dataset.k] = ta.value; return change();
   }
   if (b.dataset.style) { d.style = b.dataset.style; ed.querySelectorAll('[data-style]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); return change(); }
+  if ('foil' in b.dataset) { d.foil = !d.foil; b.setAttribute('aria-pressed', String(d.foil)); return change(); }
   if (b.dataset.tone) { d.tdark = b.dataset.tone === 'dark'; ed.querySelectorAll('[data-tone]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); return change(); }
   if ('frame' in b.dataset) { d.frame = b.dataset.frame ? { path: b.dataset.frame } : null; drawEditor(); return markDirty(); }
   if (b.dataset.fdel) return deleteFrame(b.dataset.fdel);
