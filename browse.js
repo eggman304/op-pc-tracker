@@ -26,16 +26,19 @@ const isNum = q => /^[a-z]{1,4}\d{0,2}-?\d{1,3}$/i.test(q.replace(/\s/g, '')) &&
 const normNum = q => q.toUpperCase().replace(/\s/g, '').replace(/^([A-Z]+)(\d{2})-?(\d{1,3})$/, '$1$2-$3');
 
 // ---------- page switch ----------
+const PAGES = ['collection', 'browse', 'custom'];
 function showPage(p) {
-  const browse = p === 'browse';
-  $('collection').hidden = browse; $('browse').hidden = !browse;
-  document.querySelectorAll('[data-page]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.page === p)));
+  if (!PAGES.includes(p)) p = 'collection';
+  for (const id of PAGES) $(id).hidden = id !== p;
+  document.querySelectorAll('.navbar [data-page]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.page === p)));
   try { localStorage.setItem('opt-page', p); } catch {}
-  if (browse && history.replaceState) history.replaceState(null, '', '#browse'); else if (location.hash === '#browse') history.replaceState(null, '', location.pathname);
-  if (browse) start(); else window.dispatchEvent(new Event('resize'));
+  if (history.replaceState) history.replaceState(null, '', p === 'collection' ? location.pathname : '#' + p);
+  if (p === 'browse') start(); else if (p === 'collection') window.dispatchEvent(new Event('resize'));
+  window.dispatchEvent(new CustomEvent('opt:page', { detail: p }));
 }
-document.addEventListener('click', e => { const b = e.target.closest('[data-page]'); if (b) showPage(b.dataset.page); });
-window.addEventListener('opt:ready', () => { let p = location.hash === '#browse' ? 'browse' : null; try { p = p || localStorage.getItem('opt-page'); } catch {} if (p === 'browse') showPage('browse'); });
+document.addEventListener('click', e => { const b = e.target.closest('.navbar [data-page]'); if (b) showPage(b.dataset.page); });
+const firstPage = () => { let p = PAGES.includes(location.hash.slice(1)) ? location.hash.slice(1) : null; try { p = p || localStorage.getItem('opt-page'); } catch {} if (p && p !== 'collection') showPage(p); };
+if (window.OPT_READY) setTimeout(firstPage); else window.addEventListener('opt:ready', firstPage, { once: true });
 
 // ---------- filters ----------
 async function start() {

@@ -44,7 +44,7 @@ async function start(session) {
   $('who').innerHTML = `Signed in as ${esc(session.user.email)} · <button type="button" id="signOut">Sign out</button>`;
   $('signOut').onclick = async () => { await sb.auth.signOut(); location.reload(); };
   await loadAll();
-  window.dispatchEvent(new Event('opt:ready'));
+  window.OPT_READY = true; window.dispatchEvent(new Event('opt:ready'));
 }
 
 async function fetchAll(build, page = 1000) {
@@ -206,7 +206,7 @@ function renderMoves(all) {
 function goToCard(id) {
   const c = cards.find(x => x.id === id); if (!c) return;
   const b = binders.find(x => x.id === c.binder_id); if (!b) return;
-  document.querySelector('[data-page="collection"]')?.click();
+  document.querySelector('.navbar [data-page="collection"]')?.click();
   if ($('cardDlg').open) $('cardDlg').close();
   active = b.id; store.set('opt-tab', active); filter = 'all'; stopSelecting(); arranging = false; picked = null;
   const mode = viewMode(b);

@@ -36,6 +36,7 @@
   <nav class="band navbar" aria-label="Pages"><div class="wrap"><div class="rg seg big" role="tablist">
     <button type="button" role="tab" data-page="collection" aria-selected="true">My collection</button>
     <button type="button" role="tab" data-page="browse" aria-selected="false">Browse cards</button>
+    <button type="button" role="tab" data-page="custom" aria-selected="false">Custom cards</button>
   </div></div></nav>
 
   <div id="collection">
@@ -124,6 +125,19 @@
       </div>
     </div>
   </section>
+  <section class="band" id="custom" hidden>
+    <div class="wrap">
+      <div id="ccGallery">
+        <div class="brhead cchead">
+          <div><h2>Custom cards</h2><p class="sub">Design your own cards with your own art. They're saved to your account and sync to every device.</p></div>
+          <button type="button" class="go" id="ccNew">+ New card</button>
+        </div>
+        <div class="ccbar"><div class="chips" id="ccTypes"></div><input type="search" id="ccQ" placeholder="Search your custom cards" aria-label="Search your custom cards"></div>
+        <div class="ccgrid" id="ccGrid"></div>
+      </div>
+      <div id="ccEditor" hidden></div>
+    </div>
+  </section>
 </main>
 
 <section class="band" id="login" hidden>
@@ -168,5 +182,6 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.1/dist/umd/supabase.js"></script>
 <script src="app.js"></script>
 <script src="browse.js"></script>
+<script src="custom.js"></script>
 </body>
 </html>
