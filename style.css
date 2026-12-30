@@ -764,3 +764,13 @@ dialog.zoom[open]{display:grid;grid-template-columns:auto minmax(0,1fr) auto;ali
 .bkmore{margin-top:8px}
 @media(max-width:900px){.bktabs{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(118px,1fr);overflow-x:auto;padding-bottom:4px;scroll-snap-type:x proximity}.bktab{scroll-snap-align:start}}
 @media(max-width:520px){.bkgrid{grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px}.bkcard{padding:6px}}
+/* bucket rows + paging */
+.bkctl{display:flex;gap:10px;align-items:center;justify-content:flex-end;margin-top:10px;flex-wrap:wrap}
+.bkctl .bkmore{min-height:34px;font-size:13px;padding:4px 14px}
+.bkctl .bkmore small{color:var(--muted);margin-left:4px}
+.bkfl{color:var(--pink);font-weight:600}
+/* make the buy highlight unmistakable */
+.bkcard.buy{border-color:var(--pink);box-shadow:0 0 0 2px var(--pink),0 0 18px color-mix(in srgb,var(--pink) 35%,transparent);background:color-mix(in srgb,var(--pink) 10%,var(--band))}
+.bkcard.buy .bkprice b{color:var(--pink)}
+.bkprice{flex-wrap:wrap;row-gap:1px}
+.bkprice b{white-space:nowrap}

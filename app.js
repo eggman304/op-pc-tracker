@@ -188,7 +188,8 @@ function renderReport() {
 const BUCKETS = [[0, 10, 'Under $10'], [10, 20, '$10–$20'], [20, 30, '$20–$30'], [30, 40, '$30–$40'], [40, 50, '$40–$50'], [50, 100, '$50–$100'], [100, Infinity, 'Over $100']];
 const bucketOf = p => BUCKETS.findIndex(([lo, hi]) => p >= lo && p < hi);
 let bkSel = store.get('opt-bk') == null ? null : +store.get('opt-bk');
-const bkOpen = new Set();
+const bkOpen = new Map(); // group -> page (missing = collapsed to one row)
+function bkCols(el) { const small = matchMedia('(max-width:520px)').matches, minW = small ? 104 : 128, gap = small ? 8 : 12; return Math.max(1, Math.floor(((el.clientWidth || 1000) + gap) / (minW + gap))); }
 function renderBuckets() {
   const el = $('buckets'); if (!el) return;
   const rows = cards.filter(c => !c.owned).map(c => ({ c, s: stats(c) })), priced = rows.filter(r => r.s && r.s.cur != null);
@@ -200,17 +201,22 @@ function renderBuckets() {
   }
   if (bkSel == null || !(bkSel in by)) bkSel = Math.max(0, by.findIndex(x => x.length));
   const flags = priced.filter(r => r.s.buy).length, order = new Map(binders.map((b, i) => [b.id, i]));
-  const list = by[bkSel].sort((a, b) => a.s.cur - b.s.cur), groups = new Map();
+  const list = by[bkSel].sort((a, b) => a.s.cur - b.s.cur || a.c.name.localeCompare(b.c.name)), groups = new Map();
   for (const r of list) { if (!groups.has(r.c.binder_id)) groups.set(r.c.binder_id, []); groups.get(r.c.binder_id).push(r); }
   const gs = [...groups].sort((a, b) => (order.get(a[0]) ?? 99) - (order.get(b[0]) ?? 99));
-  const nf = r => r.filter(x => x.s.buy).length;
+  const nf = r => r.filter(x => x.s.buy).length, cols = bkCols(el); bkCw = cols;
   el.innerHTML = `<div class="bkhead"><div><h2>Price buckets</h2><p class="sub">Every card you don't own yet, grouped by price the same way as the morning notification.</p></div>
     <p class="bksum"><b>${flags}</b> purchase flag${flags === 1 ? '' : 's'} · <span class="dn">▼ ${down} moved to a lower bucket</span> · <span class="up">▲ ${up} moved higher</span>${priced.length < rows.length ? ` · ${rows.length - priced.length} without a price yet` : ''}</p></div>
     <div class="bktabs" role="tablist" aria-label="Price buckets">${BUCKETS.map((b, i) => `<button type="button" role="tab" class="bktab" data-bk="${i}" aria-selected="${i === bkSel}"><span>${b[2]}</span><b>${by[i].length}</b>${nf(by[i]) ? `<i>${nf(by[i])} flag${nf(by[i]) === 1 ? '' : 's'}</i>` : '<i class="none">&nbsp;</i>'}</button>`).join('')}</div>
     <div class="bkbody">${!list.length ? '<p class="empty">No tracked cards in this bucket right now.</p>' : gs.map(([bid, rs]) => {
-      const key = bkSel + ':' + bid, open = bkOpen.has(key), vis = open ? rs : rs.slice(0, 12);
-      return `<div class="bkgroup"><div class="bkg-h"><b>${esc(bName(bid))}</b><span class="note">${rs.length} card${rs.length === 1 ? '' : 's'}${nf(rs) ? ` · ${nf(rs)} flagged` : ''}</span></div>
-        <div class="bkgrid">${vis.map(bkTile).join('')}</div>${rs.length > 12 ? `<button type="button" class="linkbtn bkmore" data-bkmore="${esc(key)}">${open ? 'Show fewer' : `Show all ${rs.length}`}</button>` : ''}</div>`;
+      const key = bkSel + ':' + bid, st = bkOpen.get(key), per = st == null ? cols : cols * 3;
+      const pages = Math.max(1, Math.ceil(rs.length / per)), page = st == null ? 0 : Math.min(st, pages - 1), vis = rs.slice(page * per, page * per + per);
+      const a = page * per + 1, z = Math.min(rs.length, a + per - 1);
+      const ctl = rs.length <= cols ? '' : st == null
+        ? `<button type="button" class="btn bkmore" data-bkx="${esc(key)}">Show more <small>${rs.length - cols} more</small></button>`
+        : `${pages > 1 ? `<div class="pager"><button type="button" class="btn" data-bkp="${esc(key)}" data-d="-1" ${page ? '' : 'disabled'} aria-label="Previous page">‹</button><span>${a}–${z} of ${rs.length}</span><button type="button" class="btn" data-bkp="${esc(key)}" data-d="1" ${page < pages - 1 ? '' : 'disabled'} aria-label="Next page">›</button></div>` : ''}<button type="button" class="btn bkmore" data-bkc="${esc(key)}">Show less</button>`;
+      return `<div class="bkgroup"><div class="bkg-h"><b>${esc(bName(bid))}</b><span class="note">${rs.length} card${rs.length === 1 ? '' : 's'}${nf(rs) ? ` · <span class="bkfl">${nf(rs)} flagged</span>` : ''}</span></div>
+        <div class="bkgrid" style="grid-template-columns:repeat(${cols},minmax(0,1fr))">${vis.map(bkTile).join('')}</div>${ctl ? `<div class="bkctl">${ctl}</div>` : ''}</div>`;
     }).join('')}</div>`;
 }
 function bkTile({ c, s, mv, from }) {
@@ -222,9 +228,13 @@ function bkTile({ c, s, mv, from }) {
 document.addEventListener('click', e => {
   const box = e.target.closest('#buckets'); if (!box) return;
   const t = e.target.closest('[data-bk]'); if (t) { bkSel = +t.dataset.bk; store.set('opt-bk', bkSel); return renderBuckets(); }
-  const m = e.target.closest('[data-bkmore]'); if (m) { const k = m.dataset.bkmore; bkOpen.has(k) ? bkOpen.delete(k) : bkOpen.add(k); return renderBuckets(); }
+  const x = e.target.closest('[data-bkx]'); if (x) { bkOpen.set(x.dataset.bkx, 0); return renderBuckets(); }
+  const cl = e.target.closest('[data-bkc]'); if (cl) { bkOpen.delete(cl.dataset.bkc); return renderBuckets(); }
+  const pgb = e.target.closest('[data-bkp]'); if (pgb) { const k = pgb.dataset.bkp; bkOpen.set(k, Math.max(0, (bkOpen.get(k) || 0) + +pgb.dataset.d)); return renderBuckets(); }
   const c = e.target.closest('[data-bkcard]'); if (c) openCard(c.dataset.bkcard);
 });
+let bkCw = 0, bkT = 0; // re-flow the rows when the screen width changes how many cards fit
+window.addEventListener('resize', () => { clearTimeout(bkT); bkT = setTimeout(() => { const el = $('buckets'); if (el && bkCols(el) !== bkCw) renderBuckets(); }, 150); });
 // Report lists show 4 at a time.
 const PER = 4, pg = { al: 0, up: 0, dn: 0 }, pgLen = { al: 0, up: 0, dn: 0 };
 function pageOf(k, list) { pgLen[k] = list.length; const max = Math.max(0, Math.ceil(list.length / PER) - 1); pg[k] = Math.min(pg[k], max); return list.slice(pg[k] * PER, pg[k] * PER + PER); }
