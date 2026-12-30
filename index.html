@@ -73,6 +73,10 @@
     </div>
   </section>
 
+  <section class="band bksec" style="padding-top:0">
+    <div class="wrap" id="buckets"></div>
+  </section>
+
   <section class="band" style="padding-top:0">
     <div class="wrap">
       <div class="tabs" id="tabs" role="tablist" aria-label="Binders"></div>
@@ -137,7 +141,9 @@
           </div>
         </div>
         <p class="note ccimpnote">Made a card on another site? Export it as an image, then import it, drag it onto this page, or paste it here (Ctrl/Cmd+V). <button type="button" class="linkbtn" id="ccMakerEdit">Change card maker link</button></p><p class="status" id="ccImpStatus" role="status"></p>
-        <div class="ccbar"><div class="chips" id="ccTypes"></div><input type="search" id="ccQ" placeholder="Search your custom cards" aria-label="Search your custom cards"></div>
+        <div class="ccfolders" id="ccFolders"></div>
+        <div class="ccbar"><div class="chips" id="ccTypes"></div><input type="search" id="ccQ" placeholder="Search your custom cards" aria-label="Search your custom cards"><button type="button" class="btn" id="ccSelect">Select</button></div>
+        <div id="ccSelBar"></div>
         <div class="ccgrid" id="ccGrid"></div>
       </div>
       <div id="ccEditor" hidden></div>
@@ -188,5 +194,6 @@
 <script src="app.js"></script>
 <script src="browse.js"></script>
 <script src="custom.js"></script>
+<script src="zoom.js"></script>
 </body>
 </html>

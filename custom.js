@@ -51,7 +51,11 @@ let list = [], frames = [], started = false, loading = null, typeF = 'all', q = 
 let artPane = '', lastText = 'effect', signedAt = 0, dragMode = 'art', selEl = null, hist = [], fut = [], snapT = 0;
 const openSecs = new Set(['info', 'text']);
 const urls = new Map(); // storage path -> viewable URL
-const cards = () => list.filter(x => x.card_type !== 'Template');
+const cards = () => list.filter(x => x.card_type !== 'Template' && x.card_type !== 'Folder');
+const folders = () => list.filter(x => x.card_type === 'Folder').sort((a, b) => a.name.localeCompare(b.name));
+let folderF = (() => { try { return localStorage.getItem('opt-cc-folder') || 'all'; } catch { return 'all'; } })(), selMode = false, fArmed = null, fForm = null;
+const selIds = new Set();
+const setFolderF = v => { folderF = v; try { localStorage.setItem('opt-cc-folder', v); } catch {} };
 const templates = () => list.filter(x => x.card_type === 'Template');
 
 // ---------- images ----------
@@ -183,24 +187,140 @@ async function loadFrames() {
   const { data } = await sb().storage.from(BUCKET).list('frames', { limit: 200, sortBy: { column: 'created_at', order: 'desc' } });
   frames = (data || []).filter(f => f.name && !f.name.startsWith('.')).map(f => 'frames/' + f.name);
 }
+const validFolder = id => !!id && folders().some(f => f.id === id);
+const inFolder = x => folderF === 'all' || (folderF === 'none' ? !validFolder(x.data?.folder) : x.data?.folder === folderF);
+let shown = [];
+const FOLDER_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5h4.6l2 2h8.4A1.5 1.5 0 0 1 21 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z"/></svg>';
 function drawGallery() {
-  const all = cards();
-  const counts = Object.fromEntries([...TYPES, IMPORTED].map(t => [t, all.filter(x => x.card_type === t).length]));
-  $('ccTypes').innerHTML = ['all', ...TYPES, ...(counts[IMPORTED] ? [IMPORTED] : [])].map(t => `<button type="button" class="chip" data-tf="${esc(t)}" aria-pressed="${typeF === t}">${t === 'all' ? 'All' : esc(t)} <small>${t === 'all' ? all.length : counts[t]}</small></button>`).join('');
-  if (setupNeeded) { $('ccGrid').innerHTML = setupNote(); return; }
-  const f = all.filter(x => (typeF === 'all' || x.card_type === typeF) && (!q || `${x.name} ${x.data?.traits || ''} ${x.data?.number || ''}`.toLowerCase().includes(q)));
+  const all = cards(), fl = folders();
+  if (folderF !== 'all' && folderF !== 'none' && !validFolder(folderF)) setFolderF('all');
+  const isF = folderF !== 'all' && folderF !== 'none';
+  const chips = [['all', 'All cards', all.length], ['none', 'Unfiled', all.filter(x => !validFolder(x.data?.folder)).length], ...fl.map(f => [f.id, f.name, all.filter(x => x.data?.folder === f.id).length])];
+  $('ccFolders').innerHTML = setupNeeded ? '' : `<span class="note">Folders</span>`
+    + chips.map(([id, n, k]) => `<button type="button" class="chip fchip" data-ff="${esc(id)}" aria-pressed="${folderF === id}"${id === 'all' ? '' : ` data-drop="${esc(id)}"`}>${id === 'all' || id === 'none' ? '' : FOLDER_ICON}${esc(n)} <small>${k}</small></button>`).join('')
+    + (fForm === 'new'
+      ? `<span class="fform"><input id="ccFName" maxlength="40" placeholder="Folder name" aria-label="New folder name"><button type="button" class="btn" data-fsave="new">Create</button><button type="button" class="linkbtn" data-fcancel>Cancel</button></span>`
+      : `<button type="button" class="chip fnew" data-fnew>+ New folder</button>`)
+    + (isF ? (fForm === 'ren'
+      ? `<span class="fform"><input id="ccFName" maxlength="40" value="${esc(fl.find(f => f.id === folderF)?.name || '')}" aria-label="Folder name"><button type="button" class="btn" data-fsave="ren">Save</button><button type="button" class="linkbtn" data-fcancel>Cancel</button></span>`
+      : `<span class="fact"><button type="button" class="linkbtn" data-fren>Rename folder</button><button type="button" class="linkbtn danger" data-fdel2>${fArmed === folderF ? 'Tap again to delete this folder' : 'Delete folder'}</button></span>`) : '');
+  const inF = all.filter(inFolder);
+  const counts = Object.fromEntries([...TYPES, IMPORTED].map(t => [t, inF.filter(x => x.card_type === t).length]));
+  if (typeF === IMPORTED && !counts[IMPORTED]) typeF = 'all';
+  $('ccTypes').innerHTML = ['all', ...TYPES, ...(counts[IMPORTED] ? [IMPORTED] : [])].map(t => `<button type="button" class="chip" data-tf="${esc(t)}" aria-pressed="${typeF === t}">${t === 'all' ? 'All types' : esc(t)} <small>${t === 'all' ? inF.length : counts[t]}</small></button>`).join('');
+  if (setupNeeded) { $('ccGrid').innerHTML = setupNote(); $('ccSelBar').innerHTML = ''; return; }
+  shown = inF.filter(x => (typeF === 'all' || x.card_type === typeF) && (!q || `${x.name} ${x.data?.traits || ''} ${x.data?.number || ''}`.toLowerCase().includes(q)));
+  for (const id of [...selIds]) if (!all.some(x => x.id === id)) selIds.delete(id);
   $('ccGrid').innerHTML = !all.length
     ? `<div class="ccempty"><p>No custom cards yet.</p><button type="button" class="go" data-new>Make your first card</button></div>`
-    : f.map(x => `<div class="cctile" role="button" tabindex="0" data-open="${esc(x.id)}" aria-label="Edit ${esc(x.name)}">${cardHTML(x.data || {}, { thumb: true })}<span>${esc(x.name || 'Untitled')}</span><small>${esc(x.card_type)}</small></div>`).join('') || '<p class="empty">No custom cards match.</p>';
+    : shown.map(x => `<div class="cctile${selMode ? ' selecting' : ''}${selIds.has(x.id) ? ' sel' : ''}" role="button" tabindex="0" draggable="true" data-open="${esc(x.id)}" aria-label="${selMode ? 'Select' : 'View'} ${esc(x.name)}"${selMode ? ` aria-pressed="${selIds.has(x.id)}"` : ''}>${cardHTML(x.data || {}, { thumb: true })}<span>${esc(x.name || 'Untitled')}</span><small>${esc(x.card_type)}${folderF === 'all' && validFolder(x.data?.folder) ? ' · ' + esc(fl.find(f => f.id === x.data.folder).name) : ''}</small></div>`).join('')
+      || `<p class="empty">${inF.length ? 'No custom cards match.' : isF ? 'This folder is empty. Use Select to move cards here, drag a card onto the folder, or make a new card while the folder is open.' : 'No cards here.'}</p>`;
+  $('ccSelect').textContent = selMode ? 'Done' : 'Select';
+  $('ccSelBar').innerHTML = selMode ? `<div class="ccselbar"><b>${selIds.size} selected</b>
+      <button type="button" class="btn" data-sall>${shown.length && shown.every(x => selIds.has(x.id)) ? 'Clear' : 'Select all'}</button>
+      <label class="ccmove">Move to <select id="ccMoveSel"><option value="">Unfiled</option>${fl.map(f => `<option value="${esc(f.id)}"${f.id === folderF ? ' selected' : ''}>${esc(f.name)}</option>`).join('')}</select></label>
+      <button type="button" class="btn" data-smove ${selIds.size ? '' : 'disabled'}>Move</button>
+      <button type="button" class="btn danger" data-sdel ${selIds.size ? '' : 'disabled'}>${armed === 'sdel' ? `Tap again to delete ${selIds.size}` : 'Delete'}</button></div>` : '';
 }
 $('ccTypes').addEventListener('click', e => { const b = e.target.closest('[data-tf]'); if (!b) return; typeF = b.dataset.tf; drawGallery(); });
 $('ccQ').addEventListener('input', e => { q = e.target.value.trim().toLowerCase(); drawGallery(); });
 $('ccNew').addEventListener('click', () => openEditor(null));
+$('ccSelect').addEventListener('click', () => { selMode = !selMode; selIds.clear(); armed = null; drawGallery(); });
 $('ccGrid').addEventListener('click', e => {
   if (e.target.closest('[data-new]')) return openEditor(null);
-  const t = e.target.closest('[data-open]'); if (t) openEditor(list.find(x => x.id === t.dataset.open));
+  const t = e.target.closest('[data-open]'); if (!t) return;
+  const id = t.dataset.open;
+  if (selMode) { selIds.has(id) ? selIds.delete(id) : selIds.add(id); armed = null; return drawGallery(); }
+  const i = shown.findIndex(x => x.id === id);
+  if (i >= 0) bigView(shown, i);
 });
 $('ccGrid').addEventListener('keydown', e => { const t = e.target.closest('[data-open]'); if (t && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); t.click(); } });
+function bigView(rows, i) {
+  window.optZoom.open({
+    items: rows.map(x => ({ html: cardHTML(x.data || {}) })), index: i,
+    actions: k => [
+      { label: 'Edit card', primary: true, run: () => openEditor(rows[k]) },
+      { label: '⬇ Download', close: false, run: () => rows[k].card_type === IMPORTED ? downloadImported(rows[k].data) : downloadPng(rows[k].data) },
+    ],
+  });
+}
+// ---------- folders ----------
+async function saveRows(rows) {
+  const { error } = await sb().from('custom_cards').upsert(rows.map(r => ({ id: r.id, name: r.name, card_type: r.card_type, data: r.data, updated_at: r.updated_at || new Date().toISOString() })));
+  if (error) { impStatus("Couldn't save: " + error.message); return false; }
+  return true;
+}
+$('ccFolders').addEventListener('click', async e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const ds = b.dataset;
+  if (ds.ff) { setFolderF(ds.ff); fArmed = null; fForm = null; selIds.clear(); return drawGallery(); }
+  if ('fnew' in ds) { fForm = 'new'; drawGallery(); return $('ccFName')?.focus(); }
+  if ('fren' in ds) { fForm = 'ren'; drawGallery(); return $('ccFName')?.select(); }
+  if ('fcancel' in ds) { fForm = null; return drawGallery(); }
+  if (ds.fsave) return saveFolder(ds.fsave);
+  if ('fdel2' in ds) {
+    if (fArmed !== folderF) { fArmed = folderF; impStatus('The cards in it stay. They just become unfiled.'); return drawGallery(); }
+    const id = folderF, moved = cards().filter(x => x.data?.folder === id);
+    for (const x of moved) x.data.folder = '';
+    if (moved.length && !(await saveRows(moved))) return;
+    const { error } = await sb().from('custom_cards').delete().eq('id', id);
+    if (error) return impStatus("Couldn't delete the folder: " + error.message);
+    list = list.filter(x => x.id !== id); fArmed = null; setFolderF('all'); impStatus('Folder deleted.'); drawGallery();
+  }
+});
+$('ccFolders').addEventListener('keydown', e => {
+  if (e.target.id !== 'ccFName') return;
+  if (e.key === 'Enter') { e.preventDefault(); saveFolder(fForm); }
+  if (e.key === 'Escape') { fForm = null; drawGallery(); }
+});
+async function saveFolder(mode) {
+  const name = ($('ccFName')?.value || '').trim();
+  if (!name) return impStatus('Give the folder a name.');
+  if (folders().some(f => f.name.toLowerCase() === name.toLowerCase() && (mode === 'new' || f.id !== folderF))) return impStatus('You already have a folder with that name.');
+  const row = mode === 'new' ? { id: crypto.randomUUID(), name, card_type: 'Folder', data: { type: 'Folder' } } : { ...list.find(x => x.id === folderF), name };
+  row.updated_at = new Date().toISOString();
+  if (!(await saveRows([row]))) return;
+  list = list.filter(x => x.id !== row.id); list.push(row);
+  if (mode === 'new') setFolderF(row.id);
+  fForm = null; impStatus(mode === 'new' ? `Folder "${name}" created.` : 'Folder renamed.'); drawGallery();
+}
+// ---------- select mode ----------
+$('ccSelBar').addEventListener('click', async e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if ('sall' in b.dataset) { const all = shown.length && shown.every(x => selIds.has(x.id)); shown.forEach(x => all ? selIds.delete(x.id) : selIds.add(x.id)); return drawGallery(); }
+  if ('smove' in b.dataset) return moveCards([...selIds], $('ccMoveSel').value);
+  if ('sdel' in b.dataset) {
+    if (armed !== 'sdel') { armed = 'sdel'; return drawGallery(); }
+    const ids = [...selIds], rows = list.filter(x => ids.includes(x.id));
+    for (const id of ids) { const { error } = await sb().from('custom_cards').delete().eq('id', id); if (error) return impStatus("Couldn't delete: " + error.message); }
+    list = list.filter(x => !ids.includes(x.id));
+    const used = new Set(list.flatMap(x => pathsOf(x.data)));
+    const gone = [...new Set(rows.flatMap(x => pathsOf(x.data)))].filter(p => p && p.startsWith('art/') && !used.has(p));
+    if (gone.length) sb().storage.from(BUCKET).remove(gone);
+    selIds.clear(); armed = null; impStatus(`Deleted ${ids.length} card${ids.length === 1 ? '' : 's'}.`); drawGallery();
+  }
+});
+async function moveCards(ids, folder) {
+  const rows = cards().filter(x => ids.includes(x.id)); if (!rows.length) return;
+  for (const x of rows) { x.data = { ...x.data, folder }; x.updated_at = new Date().toISOString(); }
+  if (!(await saveRows(rows))) return;
+  const name = folder ? folders().find(f => f.id === folder)?.name : 'Unfiled';
+  selIds.clear(); impStatus(`Moved ${rows.length} card${rows.length === 1 ? '' : 's'} to ${name}.`); drawGallery();
+}
+// drag a card (or all selected cards) onto a folder
+$('ccGrid').addEventListener('dragstart', e => {
+  const t = e.target.closest('[data-open]'); if (!t) return;
+  const ids = selMode && selIds.has(t.dataset.open) ? [...selIds] : [t.dataset.open];
+  e.dataTransfer.setData('text/x-cc', JSON.stringify(ids)); e.dataTransfer.effectAllowed = 'move';
+});
+$('ccFolders').addEventListener('dragover', e => { const c = e.target.closest('[data-drop]'); if (c && [...e.dataTransfer.types].includes('text/x-cc')) { e.preventDefault(); c.classList.add('dropon'); } });
+$('ccFolders').addEventListener('dragleave', e => { e.target.closest?.('[data-drop]')?.classList.remove('dropon'); });
+$('ccFolders').addEventListener('drop', e => {
+  const c = e.target.closest('[data-drop]'); if (!c) return;
+  const raw = e.dataTransfer.getData('text/x-cc'); if (!raw) return;
+  e.preventDefault(); e.stopPropagation(); c.classList.remove('dropon');
+  moveCards(JSON.parse(raw), c.dataset.drop === 'none' ? '' : c.dataset.drop);
+});
 
 // ---------- editor ----------
 function openEditor(row) {
@@ -209,6 +329,7 @@ function openEditor(row) {
   const tid = !row && prefs().template, tp = tid && templates().find(x => x.id === tid);
   if (tp) data = { ...data, ...structuredClone(tp.data) };
   data.don = { ...blankCard().don, ...(data.don || {}) };
+  if (!row && validFolder(folderF)) data.folder = folderF;
   cur = { id: row ? row.id : crypto.randomUUID(), data, isNew: !row };
   dirty = false; armed = null; artPane = ''; selEl = null; dragMode = 'art';
   hist = [JSON.stringify(cur.data)]; fut = [];
@@ -264,13 +385,14 @@ function drawEditor() {
       <div id="ccPrev" class="ccdrag"></div>
       <p class="note" id="ccHint"></p>
       <div id="ccLaySel"></div>
-      <div class="ccundo"><button type="button" class="btn" data-act="undo" ${hist.length < 2 ? 'disabled' : ''}>↶ Undo</button><button type="button" class="btn" data-act="redo" ${fut.length ? '' : 'disabled'}>↷ Redo</button><button type="button" class="btn" data-act="png">⬇ Download PNG</button></div>
+      <div class="ccundo"><button type="button" class="btn" data-act="undo" ${hist.length < 2 ? 'disabled' : ''}>↶ Undo</button><button type="button" class="btn" data-act="redo" ${fut.length ? '' : 'disabled'}>↷ Redo</button><button type="button" class="btn" data-act="png">⬇ Download PNG</button><button type="button" class="btn" data-act="big">⤢ View large</button></div>
     </div>
     <form id="ccForm" class="ccform" autocomplete="off">
       <div class="cctop"><button type="button" class="btn" data-act="back">← All custom cards</button><span class="note" id="ccDirty"></span><button type="button" class="btn" data-act="expand">${openSecs.size >= 7 ? 'Collapse all' : 'Expand all'}</button></div>
       <div class="chips cctypes">${TYPES.map(t => `<button type="button" class="chip big" data-type="${esc(t)}" aria-pressed="${d.type === t}">${esc(t)}</button>`).join('')}</div>
       ${sec('info', 'Card info', `
         <div class="ccload"><label>Fill from a real card <span class="note">type its number, e.g. OP05-119</span><input id="ccLoadNum" placeholder="OP05-119" autocapitalize="characters"></label><label class="ck"><input type="checkbox" id="ccLoadArt" checked> Use its art too</label><button type="button" class="btn" data-act="load">Load</button></div>
+${folders().length ? `<label>Folder<select data-k="folder"><option value="">Unfiled</option>${folders().map(f => `<option value="${esc(f.id)}"${d.folder === f.id ? ' selected' : ''}>${esc(f.name)}</option>`).join('')}</select></label>` : ''}
         <label>Name<input data-k="name" value="${esc(d.name)}" maxlength="60" placeholder="${d.type === 'DON!!' ? 'Only shown in your gallery' : 'e.g. Monkey.D.Luffy'}"></label>
         <div class="ccrow"${row('plate')}>${chk('name2', d.name2, 'Name on 2 lines')}${rng('nameScale', num(d.nameScale, 1), 0.5, 1.6, 0.01, 'Name size')}</div>
         <fieldset class="fg"${row('colors')}><legend>Color <span class="note">(pick 1 or 2)</span></legend><div class="chips">${Object.keys(COLORS).map(c => `<button type="button" class="chip col col-${c}" data-color="${c}" aria-pressed="${(d.colors || []).includes(c)}">${c}</button>`).join('')}</div></fieldset>
@@ -348,11 +470,12 @@ function drawEditor() {
 function drawImportEditor() {
   const d = cur.data;
   $('ccEditor').innerHTML = `<div class="cced">
-    <div class="ccprev"><div id="ccPrev"></div><p class="note" id="ccHint"></p></div>
+    <div class="ccprev"><div id="ccPrev" class="zoomable" title="Tap to view large"></div><p class="note" id="ccHint"></p></div>
     <form id="ccForm" class="ccform" autocomplete="off">
       <div class="cctop"><button type="button" class="btn" data-act="back">← All custom cards</button><span class="note" id="ccDirty"></span></div>
       <p class="note">An imported card image. To change the card itself, edit it where you made it, export it again, then use Replace image.</p>
       <label>Name<input data-k="name" value="${esc(d.name)}" maxlength="60"></label>
+      ${folders().length ? `<label>Folder<select data-k="folder"><option value="">Unfiled</option>${folders().map(f => `<option value="${esc(f.id)}"${d.folder === f.id ? ' selected' : ''}>${esc(f.name)}</option>`).join('')}</select></label>` : ''}
       <div class="chips"><label class="btn"><input type="file" accept="image/*" id="ccImpFile" class="vh">Replace image</label><button type="button" class="btn" data-act="dlimg">⬇ Download image</button></div>
       <div class="ccsave"><button type="submit" class="go">Save card</button><button type="button" class="btn danger" data-act="del">Delete</button><p class="status" id="ccStatus" role="status"></p></div>
     </form></div>`;
@@ -465,6 +588,7 @@ ed.addEventListener('change', async e => {
   }
 });
 ed.addEventListener('click', async e => {
+  if (e.target.closest('#ccPrev.zoomable')) return window.optZoom.open({ items: [{ html: cardHTML(cur.data) }] });
   const b = e.target.closest('button'); if (!b) return;
   const d = cur.data, ds = b.dataset;
   if (ds.type) { d.type = ds.type; if (d.type === 'DON!!') openSecs.add('don'); return redraw(); }
@@ -511,6 +635,7 @@ ed.addEventListener('click', async e => {
   if (act === 'redo') return redo();
   if (act === 'png') return downloadPng();
   if (act === 'dlimg') return downloadImported();
+  if (act === 'big') return window.optZoom.open({ items: [{ html: cardHTML(cur.data) }] });
   if (act === 'load') return loadOfficial();
   if (act === 'expand') { const all = ['info', 'don', 'text', 'art', 'style', 'layout', 'credits', 'tpl']; if (openSecs.size >= 7) openSecs.clear(); else all.forEach(x => openSecs.add(x)); return drawEditor(); }
   if (act === 'layreset') { d.lay = {}; selEl = null; return change(); }
@@ -669,11 +794,12 @@ let h2i = null;
 function loadH2I() {
   return h2i ||= new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/html-to-image@1.11.11/dist/html-to-image.js'; s.onload = () => res(window.htmlToImage); s.onerror = () => { h2i = null; rej(new Error('could not load the image tool')); }; document.head.appendChild(s); });
 }
-async function downloadPng() {
+async function downloadPng(data = cur.data) {
+  const status = t => { if ($('ccStatus')) $('ccStatus').textContent = t; else impStatus(t); };
   status('Making the image…');
   const box = document.createElement('div');
   box.className = 'ccexport';
-  box.innerHTML = cardHTML(cur.data);
+  box.innerHTML = cardHTML(data);
   document.body.appendChild(box);
   try {
     const lib = await loadH2I();
@@ -681,20 +807,21 @@ async function downloadPng() {
     await document.fonts?.ready;
     const url = await lib.toPng(box.querySelector('.cc'), { pixelRatio: 2, style: { boxShadow: 'none' } });
     const a = document.createElement('a');
-    a.href = url; a.download = `${(cur.data.name || 'custom-card').replace(/[^\w\- ]+/g, '').trim() || 'custom-card'}.png`;
+    a.href = url; a.download = `${(data.name || 'custom-card').replace(/[^\w\- ]+/g, '').trim() || 'custom-card'}.png`;
     document.body.appendChild(a); a.click(); a.remove();
     status('Downloaded.');
   } catch (err) {
-    status("Couldn't make the image" + (cur.data.art?.src === 'catalog' || cur.data.fg?.src === 'catalog' || cur.data.art?.src === 'url' ? ' — card art and linked pictures from other sites can block this. Uploaded pictures always work.' : ': ' + (err.message || err)));
+    status("Couldn't make the image" + (data.art?.src === 'catalog' || data.fg?.src === 'catalog' || data.art?.src === 'url' ? ' — card art and linked pictures from other sites can block this. Uploaded pictures always work.' : ': ' + (err.message || err)));
   } finally { box.remove(); }
 }
 
-async function downloadImported() {
-  const src = artSrc(cur.data.image); if (!src) return status('No image to download.');
+async function downloadImported(data = cur.data) {
+  const say = t => ($('ccStatus') ? status(t) : impStatus(t));
+  const src = artSrc(data.image); if (!src) return say('No image to download.');
   try {
     const blob = await (await fetch(src)).blob();
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
-    a.download = `${(cur.data.name || 'custom-card').replace(/[^\w\- ]+/g, '').trim() || 'custom-card'}.${/png/.test(blob.type) ? 'png' : 'jpg'}`;
+    a.download = `${(data.name || 'custom-card').replace(/[^\w\- ]+/g, '').trim() || 'custom-card'}.${/png/.test(blob.type) ? 'png' : 'jpg'}`;
     document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
   } catch { window.open(src, '_blank', 'noopener'); }
 }
@@ -712,7 +839,7 @@ async function importFiles(files) {
     try {
       const { path, ar } = await uploadImage(f, 'art', 2400);
       const name = (f.name || 'Imported card').replace(/\.[a-z0-9]+$/i, '').replace(/[_-]+/g, ' ').trim().slice(0, 60).replace(/^image$/i, 'Pasted card') || 'Imported card';
-      const row = { id: crypto.randomUUID(), name, card_type: IMPORTED, data: { type: IMPORTED, name, image: { src: 'upload', path, ar } }, updated_at: new Date().toISOString() };
+      const row = { id: crypto.randomUUID(), name, card_type: IMPORTED, data: { type: IMPORTED, name, image: { src: 'upload', path, ar }, folder: validFolder(folderF) ? folderF : '' }, updated_at: new Date().toISOString() };
       const { error } = await sb().from('custom_cards').upsert(row);
       if (error) throw error;
       list.unshift(row); ok++;
